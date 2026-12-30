@@ -6,6 +6,9 @@ import { LETTRES } from "./jeux.js";
 import { batons } from "./decor.js";
 const PAGE = "https://claude.ai/artifact/FdrBD5DgJ1Et9x5vXjzBPD";
 
+/** Rend un texte modifiable sur place dans l'éditeur, sans effet ailleurs. */
+const c = (v, chemin, vide) => (v.edition ? { "data-c": chemin, "data-ph": vide } : null);
+const la = (v, x) => v.edition || !!x;
 const taille = (t = "") => (t.length < 45 ? "g1" : t.length < 100 ? "g2" : t.length < 180 ? "g3" : "g4");
 const pastille = (j, plus) => h("span.joueur", { style: { "--j": j.couleur } }, j.nom, plus ? h("b", null, plus) : null);
 
@@ -32,7 +35,7 @@ function fiche(v, ...contenu) {
 }
 
 const panneau = (v) => h("ol.panneau", { style: { "--n": Math.ceil(v.panneau.length / 2) }, "data-long": v.panneau.length > 4 ? "" : null }, v.panneau.map((r, i) =>
-  h(r ? (r.tard ? "li.tard" : "li.ouverte") : "li", null, h("i", null, String(i + 1)), h("span", null, r?.t ?? ""), h("b", null, r ? String(r.p ?? "") : ""))));
+  h(r ? (r.tard ? "li.tard" : "li.ouverte") : "li", null, h("i", null, String(i + 1)), h("span", c(v, `reponses.${i}.t`, "Réponse " + (i + 1)), r?.t ?? ""), h("b", c(v, `reponses.${i}.p`, "0"), r ? String(r.p ?? "") : ""))));
 function mappe(v) {
   const c = creerCarte();
   c.montrer([...v.carte.places, { lat: v.carte.lat, lng: v.carte.lng, vrai: true, couleur: "#1f1712", nom: v.reponse }], { relier: true, cadrer: true });
@@ -42,46 +45,59 @@ function mappe(v) {
 const CONTENU = {
   vote: (v) => [fiche(v, h("p.question." + (v.q.length < 60 ? "g2" : "g3"), null, v.q), h("ol.choix.props", { "data-n": v.props.length > 5 ? "" : null }, v.props.map((p) => h("li", null, h("b", null, p.lettre), h("span", null, p.t)))))],
   attente: (v) => [fiche(v, h("h1", null, "Soirée jeux"), h("p.sous", null, "Scanne le code avec ton téléphone et choisis ta soirée.")), codeQr()],
-  accueil: (v) => [fiche(v, h("h1." + taille(v.titre), null, v.titre), h("div.joueurs", null, v.joueurs.map((j) => pastille(j)))), codeQr()],
-  intro: (v) => [fiche(v, h("h1." + (v.titre.length > 22 ? "g2" : "g1"), null, v.titre), h("p.sous", null, v.regle))],
+  accueil: (v) => [fiche(v, h("h1." + taille(v.titre), c(v, "titre", "Titre de la soirée"), v.titre), h("div.joueurs", null, v.joueurs.map((j) => pastille(j)))), codeQr()],
+  intro: (v) => [fiche(v, h("h1." + (v.titre.length > 22 ? "g2" : "g1"), c(v, "titre", "Titre du jeu"), v.titre), h("p.sous", null, v.regle))],
   noir: () => [],
   scores: (v) => tableau(v, "Les scores"),
   fin: (v) => tableau(v, "Classement final"),
   question(v, muet) {
-    const vide = !v.q && !v.texte && !v.ecoute;
+    const vide = !v.edition && !v.q && !v.texte && !v.ecoute, qvide = v.genre === "libre" ? "Titre" : v.genre === "ordre" ? "Consigne, par exemple : du plus ancien au plus récent" : "Écris ta question";
     return [media(v, muet), vide && v.media ? null : fiche(v,
-      v.q && h("p.question." + taille(v.q), null, v.q),
-      v.texte && h("p.sous", null, v.texte),
+      !v.ecoute && la(v, v.q) && h("p.question." + taille(v.q), c(v, "q", qvide), v.q),
+      (v.texte || (v.edition && v.genre === "libre")) && h("p.sous", c(v, "texte", "Texte"), v.texte),
       v.ecoute && h("div.ecoute", null, h("p.question.g1", null, "Écoute…"), h("div.ondes", { "aria-hidden": "true" }, Array.from({ length: 24 }, (_, i) => h("i", { style: { "animation-delay": -((i * 37) % 17) / 10 + "s", "animation-duration": 0.7 + ((i * 13) % 7) / 10 + "s" } })))),
       v.panneau && panneau(v),
-      v.panneau && h("div.manche", null, h("span", null, v.vol ? "Vol possible !" : v.main ? "La main à " + v.main : ""), h("strong.croix", { "aria-label": v.erreurs + " erreurs" }, "✕".repeat(v.erreurs)), h("b", null, v.total + " points")),
-      v.cible && h("p.reponse", null, v.cible),
-      v.choix && h("ol.choix", null, v.choix.map((c, i) => h("li", null, h("b", null, LETTRES[i]), h("span", null, c)))),
-      v.elements && h("ol.choix", null, v.elements.map((e) => h("li", null, h("b", null, e.lettre), h("span", null, e.t)))))];
+      v.panneau && !v.edition && h("div.manche", null, h("span", null, v.vol ? "Vol possible !" : v.main ? "La main à " + v.main : ""), h("strong.croix", { "aria-label": v.erreurs + " erreurs" }, "✕".repeat(v.erreurs)), h("b", null, v.total + " points")),
+      v.cible != null && h("p.reponse", c(v, "reponse", "Poids"), v.cible),
+      v.choix && h("ol.choix", null, v.choix.map((t, i) => h(v.marque === i ? "li.marque" : "li", null, h("b", v.edition ? { "data-bonne": i, title: "Bonne réponse" } : null, LETTRES[i]), h("span", c(v, "choix." + i, "Choix " + LETTRES[i]), t)))),
+      v.elements && h("ol.choix", null, v.elements.map((e) => h("li", null, h("b", null, e.lettre), h("span", c(v, `elements.${e.bon}.t`, "Élément"), e.t)))))];
   },
   reponse(v, muet) {
     return [v.carte ? mappe(v) : media(v, muet), fiche(v,
-      v.q && h("p.question.rappel", null, v.q),
-      v.reponse && h("p.reponse." + taille(v.reponse), null, v.reponse),
-      v.artiste && h("p.sous", null, v.artiste),
+      (v.edition ? v.genre !== "blind" : v.q) && h("p.question.rappel", c(v, "q", "Question"), v.q),
+      (v.reponse || (v.edition && v.reponse != null)) && h("p.reponse." + taille(v.reponse), c(v, { carte: "lieu.nom", blind: "titre" }[v.genre] ?? "reponse", "Bonne réponse"), v.reponse),
+      (v.artiste || (v.edition && v.genre === "blind")) && h("p.sous", c(v, "artiste", "Artiste"), v.artiste),
       v.panneau && panneau(v),
       v.props && h("ol.choix.props.verdict", { "data-n": v.props.length > 5 ? "" : null }, v.props.map((p) => h(p.vrai ? "li.bonne" : "li", null, h("b", null, p.lettre), h("span", null, p.t), h("em", null, p.vrai ? "la vraie" : p.auteur, p.votes.length ? h("small", null, "votes : " + p.votes.join(", ")) : null)))),
-      v.choix && h("ol.choix", null, v.choix.map((c, i) => h(i === v.bonne ? "li.bonne" : "li.fausse", null, h("b", null, LETTRES[i]), h("span", null, c)))),
-      v.solution && h("ol.choix.suite", null, v.solution.map((e, i) => h("li", { style: { "animation-delay": 0.4 + i * 0.45 + "s" } }, h("b", null, e.lettre), h("span", null, e.t), e.v && h("em", null, e.v)))),
+      v.choix && h("ol.choix", null, v.choix.map((t, i) => h(i === v.bonne ? "li.bonne" : "li.fausse", null, h("b", v.edition ? { "data-bonne": i, title: "Bonne réponse" } : null, LETTRES[i]), h("span", c(v, "choix." + i, "Choix " + LETTRES[i]), t)))),
+      v.solution && h("ol.choix.suite", null, v.solution.map((e, i) => h("li", { style: { "animation-delay": 0.4 + i * 0.45 + "s" } }, h("b", null, e.lettre), h("span", c(v, `elements.${i}.t`, "Élément"), e.t), la(v, e.v) && h("em", c(v, `elements.${i}.v`, "Valeur"), e.v)))),
       v.lignes?.length ? h("ul.resultats", null, v.lignes.slice(0, 8).map((l) => h(l.points ? "li.gagne" : "li", { style: { "--j": l.couleur } }, h("span", null, l.nom), h("b", null, l.valeur), h("em", null, l.ecart ?? ""), h("strong", null, l.points ? "+" + l.points : "")))) : null,
-      v.note && h("p.note", null, v.note),
+      la(v, v.note) && h("p.note", c(v, "note", "Ajoute une anecdote"), v.note),
       v.gagnants?.length ? h("div.joueurs", null, v.gagnants.map((g) => pastille(g, "+" + g.points))) : null)];
   },
 };
 const tableau = (v, titre) => [fiche({ ...v, jeu: titre, numero: "" }, h("ul.scores", null, v.lignes.map((l) =>
   h("li", { style: { "--j": l.couleur } }, h("span", null, l.nom), h("div", null, batons(l.points)), h("b", null, String(l.points))))))];
 
+/** Éléments posés librement sur la page : texte, image, sticker. Position en % de la page. */
+const LIBRES = {
+  texte: (l) => h("div.libre.texte", { style: { "font-size": l.taille + "cqh", color: `var(--${l.couleur ?? "e"})` } }, l.t),
+  emoji: (l) => h("div.libre.emoji", { style: { "font-size": l.taille + "cqh" } }, l.t),
+  image: (l) => h("div.libre.image", { style: { width: l.taille + "%" } }, h("img", { src: urlMedia(l.media), alt: "", draggable: false })),
+};
+export function poserLibre(l) {
+  const e = LIBRES[l.genre]?.(l); if (!e) return null;
+  e.dataset.libre = l.id; e.classList.toggle("pale", !!l.pale);
+  e.style.left = l.x + "%"; e.style.top = l.y + "%"; e.style.rotate = (l.angle ?? 0) + "deg";
+  return e;
+}
+
 /** Un écran TV dans `el`. `muet` : simple aperçu, sans son ni lecture automatique. */
 export function creerTv(el, { muet = false, surAudio = () => {} } = {}) {
   let derniere = "", vue = null, minuteur;
-  const scene = h("div.scene"), chrono = h("div.chrono", { hidden: true }), effets = h("div.effets");
+  const libres = h("div.libres"), scene = h("div.scene"), chrono = h("div.chrono", { hidden: true }), effets = h("div.effets");
   el.classList.add("tv");
-  mettre(el, effets, scene, chrono);
+  mettre(el, effets, scene, libres, chrono);
   const son = (nom) => { if (!muet && vue?.sons !== false) jouer(nom); };
   const etatAudio = (e) => { el.classList.toggle("enlecture", e === "lecture"); surAudio(e); };
   function arreterChrono() { clearInterval(minuteur); chrono.hidden = true; }
@@ -92,12 +108,17 @@ export function creerTv(el, { muet = false, surAudio = () => {} } = {}) {
     setTimeout(() => lot.forEach((e) => e.remove()), 5200);
   }
   return {
+    /** Oblige le prochain montrer() à tout redessiner. */
+    oublier() { derniere = ""; },
     montrer(v) {
       const texte = JSON.stringify(v);
       if (texte === derniere) return;
       const meme = vue && vue.type === v.type && vue.cle === v.cle, avant = vue;
       derniere = texte; vue = v;
-      el.dataset.ambiance = v.ambiance ?? "plateau";
+      for (const [k, x] of Object.entries(v.couleurs ?? {})) el.style.setProperty("--" + k, x);
+      el.dataset.motif = v.motif ?? "uni";
+      scene.dataset.disposition = v.media ? v.disposition ?? "gauche" : "";
+      mettre(libres, (v.libres ?? []).map(poserLibre));
       el.dataset.type = v.type;
       el.dataset.genre = v.genre ?? "";
       scene.classList.toggle("anime", !meme);

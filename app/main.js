@@ -1,7 +1,8 @@
 import * as P from "./plateforme.js";
 import { creerTv } from "./tv.js";
 import { creerTelecommande } from "./telecommande.js";
-import { creerListe, creerEditeur } from "./admin.js";
+import { creerListe } from "./admin.js";
+import { creerEditeur } from "./studio.js";
 import { vueTv, nouvellePartie } from "./jeux.js";
 import { activer, actif, jouer } from "./sons.js";
 

@@ -1,31 +1,32 @@
 // Création, génération, partie et reprise.
 import { S, assert, page, photo, texte, debord, finir } from "./commun.mjs";
 const pc = await page("", 1440, 900);
-await texte(pc, "#liste", "Aucune soirée");
-// Création manuelle
-await pc.click("text=Nouvelle soirée");
-await pc.fill(".titre", "Anniversaire de Léa");
+await texte(pc, "#liste", "Tes soirées apparaîtront ici");
+// Création : on écrit directement sur la page
+const taper = async (sel, t) => { await pc.click(sel); await pc.keyboard.press("Control+A"); await pc.keyboard.type(t); };
+await pc.click("text=Page blanche"); await pc.fill(".titre", "Anniversaire de Léa");
+await pc.click(".onglets >> text=Soirée");
 for (const n of ["Léa", "Tom"]) { await pc.fill("form.rang input", n); await pc.keyboard.press("Enter"); }
-await pc.click("text=Ajouter un jeu"); await pc.click(".ajout button:has-text('Culture générale')");
-await pc.click(".liste button.lien");
-await pc.fill(".form textarea >> nth=0", "Capitale de l'Italie ?");
-for (const [i, v] of ["Milan", "Rome", "Turin", "Naples"].entries()) await pc.fill(`[aria-label="Choix ${"ABCD"[i]}"]`, v);
-await pc.check('[aria-label="Bon choix : B"]');
+await pc.click(".outils >> text=Page"); await pc.click(".modele:has-text('Quatre choix')");
+await taper(".toile [data-c=q]", "Capitale de l'Italie ?");
+for (const [i, v] of ["Milan", "Rome", "Turin", "Naples"].entries()) await taper(`.toile [data-c="choix.${i}"]`, v);
+await pc.keyboard.press("Escape"); await pc.click(".toile [data-bonne='1']"); await texte(pc, ".toile .marque", "Rome");
+await texte(pc, ".page[aria-current=true]", "Naples");
 const png = Buffer.from(await pc.evaluate(() => { const c = document.createElement("canvas"); c.width = 800; c.height = 600; const x = c.getContext("2d"); x.fillStyle = "#c33"; x.fillRect(0, 0, 800, 600); x.fillStyle = "#fff"; x.beginPath(); x.arc(400, 300, 180, 0, 7); x.fill(); return c.toDataURL().split(",")[1]; }), "base64");
-await pc.setInputFiles('[aria-label="Image ou vidéo de la question"]', { name: "a.png", mimeType: "image/png", buffer: png });
-await pc.selectOption(".champ:has-text('Effet sur') select", "flou");
-await texte(pc, "aside .tv", "Rome"); await pc.waitForTimeout(700); await photo(pc, "editeur");
-// Génération dans un jeu
-await pc.click(".form button.lien"); await pc.fill("#editeur .generer input", "Italie"); await pc.click("#editeur .generer .primaire");
-await texte(pc, ".plan", "Question générée ?"); await texte(pc, ".plan", "À vérifier"); await photo(pc, "jeu");
+await pc.setInputFiles('[aria-label="Ajouter une image"]', { name: "a.png", mimeType: "image/png", buffer: png });
+await pc.click(".segments >> text=Floue"); await pc.click("[aria-label='Image à droite']"); await pc.waitForSelector(".toile .scene[data-disposition=droite] .flou"); await pc.waitForTimeout(600); await photo(pc, "editeur");
+// Génération dans le jeu
+await pc.click(".onglets >> text=Claude"); await pc.fill("#editeur .generer input", "Italie"); await pc.click("#editeur .generer .primaire");
+await texte(pc, ".pages", "Question générée ?"); await texte(pc, ".alerte", "vérifie la réponse"); assert.equal(await pc.locator(".page[data-item]").count(), 3);
 await texte(pc, ".etat", /^Enregistré$/);
-await pc.click("#editeur a:has-text('Mes soirées')"); await texte(pc, ".carte", "1 jeu, 3 questions, 2 joueurs");
+const accueil = () => pc.click(".barrehaut [aria-label='Mes soirées']");
+await accueil(); await texte(pc, ".carte", "1 jeu, 3 questions, 2 joueurs");
 // Rechargement : tout est conservé
 await pc.reload(); await texte(pc, ".carte", "Anniversaire de Léa");
-await pc.click("text=Générer une soirée"); await pc.fill("#themeSoiree", "cinéma"); await pc.click("#liste .generer .primaire");
-await pc.waitForFunction(() => document.querySelector(".titre").value === "Soirée cinéma"); await texte(pc, ".plan", "Pop-corn");
-await pc.click("#editeur a:has-text('Mes soirées')"); await pc.click("text=Partir d'un exemple"); await pc.waitForFunction(() => document.querySelector(".titre").value.includes("exemple"));
-await pc.click("#editeur a:has-text('Mes soirées')"); await texte(pc, ".cartes", "Soirée cinéma"); await photo(pc, "liste"); await debord(pc, "liste");
+await pc.click("text=Avec Claude"); await pc.fill("#themeSoiree", "cinéma"); await pc.click("#liste .generer .primaire");
+await pc.waitForFunction(() => document.querySelector(".titre").value === "Soirée cinéma"); await texte(pc, ".pages", "Pop-corn");
+await accueil(); await pc.click("text=La totale"); await pc.waitForFunction(() => document.querySelector(".titre").value.includes("exemple"));
+await accueil(); await texte(pc, ".soirees", "Soirée cinéma"); await pc.waitForTimeout(400); await photo(pc, "liste", { fullPage: true }); await debord(pc, "liste");
 
 // Partie
 const tv = await page("#tv", 1280, 720), tel = await page("#telecommande", 390, 844);
@@ -56,7 +57,8 @@ await vers("plus ancien"); await texte(tv, "#ecran", "tour Eiffel");
 await tel.locator(".saisie select").first().selectOption("4"); await suivant(); await texte(tv, ".suite", "1889"); await tv.waitForTimeout(2200); await photo(tv, "tv-ordre");
 await vers("Classement final"); await texte(tv, "#ecran", "Classement final"); await tv.waitForTimeout(1200); await photo(tv, "tv-fin"); await texte(tv, ".scores li >> nth=0", "Équipe rouge");
 // Mobile
-const ml = await page("", 390, 844); await ml.waitForTimeout(400); await debord(ml, "liste mobile"); await photo(ml, "mobile-liste");
-const mob = await page("", 390, 844); await mob.click(".carte:has-text('Léa') >> text=Modifier"); await debord(mob, "éditeur mobile"); await mob.click(".noeud.item"); await mob.waitForTimeout(600); await photo(mob, "mobile"); await debord(mob, "question mobile");
-await pc.bringToFront(); await pc.click(".carte:has-text('cinéma') >> text=Supprimer"); await pc.click(".danger"); await pc.waitForFunction(() => !document.querySelector(".cartes").textContent.includes("cinéma"));
+const mob = await page("", 390, 844); await mob.waitForTimeout(400); await debord(mob, "liste mobile"); await photo(mob, "mobile-liste");
+await mob.click("[aria-label='Modifier Anniversaire de Léa']"); await mob.waitForTimeout(700); await debord(mob, "éditeur mobile"); await photo(mob, "mobile");
+// Suppression
+await pc.bringToFront(); await pc.click("[aria-label='Actions pour Soirée cinéma']"); await pc.click(".menu >> text=Supprimer"); await pc.click("text=Supprimer définitivement"); await pc.waitForFunction(() => !document.querySelector(".soirees").textContent.includes("cinéma"));
 await finir("parcours complet");

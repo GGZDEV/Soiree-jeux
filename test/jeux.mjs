@@ -2,13 +2,14 @@
 import { assert, page, photo, texte, debord, finir } from "./commun.mjs";
 import { readFile } from "node:fs/promises";
 const pc = await page("", 1440, 900);
-await pc.click("text=Partir d'un exemple"); await texte(pc, ".plan", "La fausse réponse");
-await pc.click(".noeud.item:has-text('emporte')"); await pc.waitForTimeout(700); await photo(pc, "ed-famille");
-await pc.click(".noeud.item:has-text('New York')"); await pc.fill("#editeur [type=search]", "reykj"); await texte(pc, ".villes", "Reykjav"); await pc.click(".villes button"); await pc.waitForTimeout(500);
-await pc.fill("#editeur [type=search]", "new york"); await pc.click(".villes button >> nth=0"); await pc.waitForTimeout(800); await photo(pc, "ed-carte");
-await pc.click(".noeud.item:has-text('à remplacer')"); await pc.fill(".champ:has-text('Titre') input >> nth=0", "La Bohème"); await pc.fill(".champ:has-text('Artiste') input", "Charles Aznavour");
+await pc.click("text=La totale"); await texte(pc, ".pages", "La fausse réponse");
+const page1 = (t) => pc.click(`.page[aria-label*="${t}"]`);
+await page1("emporte"); await pc.fill("[aria-label='Points 5']", "7"); await texte(pc, ".toile .panneau", "7"); await pc.waitForTimeout(300); await photo(pc, "ed-famille"); await pc.fill("[aria-label='Points 5']", "6");
+await page1("New York"); await pc.fill("#editeur [type=search]", "reykj"); await texte(pc, ".villes", "Reykjav"); await pc.click(".villes button"); await pc.waitForTimeout(400);
+await pc.fill("#editeur [type=search]", "new york"); await pc.click(".villes button >> nth=0"); await pc.waitForTimeout(700); await photo(pc, "ed-carte");
+await page1("à remplacer"); await pc.fill(".champ:has-text('Titre') input >> nth=0", "La Bohème"); await pc.fill(".champ:has-text('Artiste') input >> nth=0", "Charles Aznavour");
 await pc.setInputFiles('[aria-label="Fichier audio"]', { name: "extrait.mp3", mimeType: "audio/mpeg", buffer: await readFile(new URL("../public/extrait-test.mp3", import.meta.url)) });
-await texte(pc, ".form", "extrait.mp3"); await photo(pc, "ed-blind"); await texte(pc, ".etat", /^Enregistré$/);
+await texte(pc, ".panneauoutil", "extrait.mp3"); await photo(pc, "ed-blind"); await texte(pc, ".etat", /^Enregistré$/);
 await debord(pc, "éditeur");
 
 const tv = await page("#tv", 1280, 720), tel = await page("#telecommande", 390, 844);

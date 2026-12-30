@@ -1,4 +1,5 @@
 // Modèle et règles : aucune dépendance au navigateur, réutilisable tel quel côté serveur.
+import { habillage } from "./styles.js";
 export const uid = () => Math.random().toString(36).slice(2, 10);
 const COULEURS = ["#d13a2c", "#3569b0", "#2f7d4f", "#d9a300", "#7b4fa0", "#d8652b", "#1c8c94", "#c2528b"];
 
@@ -18,7 +19,6 @@ export const VARIANTES = {
   poids: { nom: "Poids à rapporter", unite: "kg", regle: "Rapporte un objet du bon poids. Le plus proche marque !" },
 };
 export const EFFETS = { aucun: "Aucun", flou: "Floue, puis nette", zoom: "Très zoomée, puis entière", cases: "Cachée par des cases" };
-export const AMBIANCES = { plateau: "Une couleur par jeu", nuit: "Toujours sombre", jungle: "Toujours clair" };
 const REGLES = {
   quiz: "Écoute bien la question…", ordre: "Remets tout dans le bon ordre !", famille: "Trouve les réponses les plus données par le panel. Trois erreurs, et l'autre camp peut voler la manche.",
   carte: "Regarde la photo et dis où c'est. Plus tu es près, plus tu marques.", fausse: "Écris une fausse réponse crédible, puis trouve la vraie.", blind: "Écoute, et trouve le titre et l'artiste.",
@@ -62,7 +62,7 @@ export function nouveauJeu(type, variante = "classique") {
   return jeu;
 }
 
-export const nouvelleSoiree = (titre = "Nouvelle soirée") => ({ id: uid(), titre, ambiance: "plateau", sons: true, confettis: false, joueurs: [], jeux: [], creee: Date.now(), maj: Date.now() });
+export const nouvelleSoiree = (titre = "Nouvelle soirée") => ({ id: uid(), titre, theme: "chaleureux", sons: true, confettis: false, joueurs: [], jeux: [], creee: Date.now(), maj: Date.now() });
 
 export function dupliquer(soiree) {
   const copie = structuredClone(soiree);
@@ -114,7 +114,7 @@ export function reponseTexte(jeu, item) {
 export function manque(jeu, item) {
   if (jeu.type === "libre") return !item.q && !item.texte && !item.media ? "Écran vide" : "";
   if (jeu.type === "blind") return !item.titre.trim() ? "Titre à indiquer" : !item.audio && !item.lien.trim() ? "Musique à ajouter" : "";
-  if (jeu.type === "carte") return item.lieu.lat == null ? "Lieu à placer" : !item.media ? "Photo à ajouter" : "";
+  if (jeu.type === "carte") return item.lieu.lat == null ? "Lieu à placer" : "";
   if (!item.q.trim() && !(jeu.variante === "poids")) return "Question à écrire";
   if (jeu.type === "famille" && item.reponses.some((r) => !r.t.trim() || r.p == null)) return "Réponses à compléter";
   if (jeu.type === "fausse" && !item.reponse.trim()) return "Réponse à indiquer";
@@ -207,13 +207,36 @@ export function classement(soiree, partie) {
 /** Seule source de ce que la TV reçoit : la réponse n'y figure qu'à l'étape « reponse ». */
 export function vueTv(soiree, partie) {
   if (!soiree) return { type: "attente" };
-  const commun = { ambiance: soiree.ambiance, sons: soiree.sons, confettis: soiree.confettis };
+  const commun = { sons: soiree.sons, confettis: soiree.confettis };
   if (partie.ecran === "noir") return { ...commun, type: "noir" };
-  if (partie.ecran === "scores") return { ...commun, type: "scores", lignes: classement(soiree, partie) };
+  if (partie.ecran === "scores") return { ...commun, ...habillage(soiree, "scores"), type: "scores", lignes: classement(soiree, partie) };
   const liste = etapes(soiree), e = liste[position(liste, partie)];
   return vueEtape(soiree, partie, e, commun);
 }
-export function vueEtape(soiree, partie, e, commun = { ambiance: soiree.ambiance, sons: soiree.sons, confettis: soiree.confettis }) {
+export function vueEtape(soiree, partie, e, commun = { sons: soiree.sons, confettis: soiree.confettis }) {
+  const porteur = e.item ?? e.jeu ?? (e.type === "accueil" ? soiree : null);
+  const vue = { ...vueBase(soiree, partie, e, commun), ...habillage(soiree, e.type, e.jeu, e.item) };
+  if (e.item?.disposition) vue.disposition = e.item.disposition;
+  const libres = e.type === "scores" || e.type === "fin" ? [] : (porteur?.libres ?? []).filter((l) => !e.item || l.quand === "toujours" || (e.type === "reponse") === (l.quand === "reponse"));
+  if (libres.length) vue.libres = libres.map(({ quand, ...l }) => l);
+  return vue;
+}
+/** La même page, avec tout ce qui se modifie directement dessus dans l'éditeur. */
+export function vueEdition(soiree, e) {
+  const vue = { ...vueEtape(soiree, nouvellePartie(), e), edition: true }, { jeu, item } = e, reponse = e.type === "reponse";
+  const porteur = item ?? jeu ?? (e.type === "accueil" ? soiree : null);
+  vue.libres = (porteur?.libres ?? []).map((l) => ({ ...l, pale: !!item && l.quand !== "toujours" && (l.quand === "reponse") !== reponse }));
+  if (!item) return vue;
+  vue.q = jeu.type === "blind" ? "" : item.q;
+  if (jeu.type === "quiz" && item.mode === "qcm") vue.marque = item.bonne;
+  if (jeu.type === "famille") vue.panneau = item.reponses.map((r) => ({ t: r.t, p: r.p, tard: true }));
+  if (jeu.type === "ordre" && !reponse) vue.elements = melange(item).map((bon, i) => ({ lettre: LETTRES[i], t: item.elements[bon].t, bon }));
+  if (jeu.type === "fausse" && reponse) { vue.props = null; vue.reponse = item.reponse; }
+  if (jeu.type === "proche" && reponse) vue.reponse = item.reponse == null ? "" : ecrire(item.reponse, jeu.unite);
+  if (jeu.type === "proche" && jeu.variante === "poids") vue.cible = item.reponse == null ? "" : ecrire(item.reponse, jeu.unite);
+  return vue;
+}
+function vueBase(soiree, partie, e, commun) {
   if (e.type === "accueil") return { ...commun, type: "accueil", titre: soiree.titre, joueurs: soiree.joueurs.map(({ nom, couleur }) => ({ nom, couleur })) };
   if (e.type === "scores" || e.type === "fin") return { ...commun, type: e.type, lignes: classement(soiree, partie) };
   const { jeu, item } = e;
