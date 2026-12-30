@@ -16,7 +16,34 @@ function souffle(t, d, v, f = 1200) {
   s.buffer = b; p.type = "bandpass"; p.frequency.value = f; g.gain.setValueAtTime(v, d0); g.gain.exponentialRampToValueAtTime(0.0001, d0 + d);
   s.connect(p).connect(g).connect(ctx.destination); s.start(d0);
 }
+// --- Extraits musicaux ---
+const lecteur = new Audio();
+let tour = 0, fin, adresse;
+/** Joue un extrait et raconte ce qui se passe à `dire`. */
+export async function extrait(lire, { debut = 0, duree = 20 }, dire) {
+  const moi = ++tour; clearTimeout(fin); lecteur.pause(); dire("chargement");
+  try {
+    const blob = await lire();
+    if (moi !== tour) return;
+    if (!blob) return dire("absent");
+    if (adresse) URL.revokeObjectURL(adresse);
+    lecteur.src = adresse = URL.createObjectURL(blob); lecteur.volume = 1;
+    await new Promise((ok, ko) => { lecteur.onloadedmetadata = ok; lecteur.onerror = () => ko(new Error("illisible")); });
+    if (moi !== tour) return;
+    if (debut >= lecteur.duration) return dire("depasse");
+    lecteur.currentTime = debut;
+    await lecteur.play();
+    if (moi !== tour) return;
+    dire("lecture");
+    const arret = () => { if (moi === tour) { tour++; clearTimeout(fin); lecteur.pause(); dire(""); } };
+    lecteur.onended = arret;
+    fin = setTimeout(() => { let v = 1; const baisse = setInterval(() => { if (moi !== tour) return clearInterval(baisse); v -= 0.1; if (v <= 0) { clearInterval(baisse); arret(); } else lecteur.volume = v; }, 60); }, Math.max(1, duree) * 1000);
+  } catch (e) { if (moi === tour) dire(e.name === "NotAllowedError" ? "bloque" : "illisible"); }
+}
+export function couperExtrait(dire) { tour++; clearTimeout(fin); lecteur.pause(); dire(""); }
+
 const SONS = {
+  ding() { note(784, 0, 0.5, { v: 0.16 }); note(1175, 0.07, 0.7, { v: 0.12 }); },
   tambour() { for (let i = 0; i < 44; i++) souffle(i * 0.045, 0.07, 0.12 + i * 0.008, 260); souffle(2.05, 0.9, 0.9, 3000); },
   tada() { [392, 523, 659].forEach((f, i) => note(f, i * 0.1, 0.18)); [523, 659, 784, 1047].forEach((f) => note(f, 0.32, 1.1, { v: 0.13 })); },
   buzzer() { note(150, 0, 0.7, { type: "sawtooth", v: 0.22 }); note(143, 0, 0.7, { type: "sawtooth", v: 0.22 }); },

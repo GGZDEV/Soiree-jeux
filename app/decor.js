@@ -1,15 +1,10 @@
-// Traits de crayon. Contenu fixe : jamais de texte saisi ici.
 const NS = "http://www.w3.org/2000/svg";
-function trait(classe, vue, d, etire) {
+function trait(classe, vue, d) {
   const s = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path");
   s.setAttribute("class", classe); s.setAttribute("viewBox", vue); s.setAttribute("aria-hidden", "true");
-  if (etire) s.setAttribute("preserveAspectRatio", "none");
   p.setAttribute("d", d); s.append(p);
   return s;
 }
-/** Entoure son parent, comme on entoure la bonne réponse sur une feuille. */
-export const cercle = () => trait("cercle", "0 0 200 60", "M46 8C96 0 176 2 193 22c12 18-44 34-104 34C36 56 2 46 6 28 10 10 74 3 132 7", true);
-export const souligne = () => trait("souligne", "0 0 200 12", "M3 7C50 3 120 4 197 5 150 6 90 8 40 10", true);
 /** Les points en bâtons, par paquets de cinq. */
 export function batons(n) {
   if (n < 1 || n > 45) return null;

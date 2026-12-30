@@ -9,11 +9,11 @@ const $ = (id) => document.getElementById(id);
 const etat = { soirees: [], charge: false, live: undefined };
 const pages = { creation: $("liste"), soiree: $("editeur"), tv: $("tv"), telecommande: $("telecommande") };
 const depuis = Date.now();
-let page = "", quitter = () => {}, partieId = null, partie = null;
+let audio = "", page = "", quitter = () => {}, partieId = null, partie = null;
 
-const liste = creerListe($("liste"), etat), editeur = creerEditeur($("editeur"), etat), tele = creerTelecommande($("telecommande"), etat), tv = creerTv($("ecran"));
+const liste = creerListe($("liste"), etat), editeur = creerEditeur($("editeur"), etat), tele = creerTelecommande($("telecommande"), etat), tv = creerTv($("ecran"), { surAudio: (e) => { audio = e; annoncer(); } });
 
-function annoncer() { P.presence(page === "tv" ? { role: "tv", depuis, son: actif() } : { role: null }); }
+function annoncer() { P.presence(page === "tv" ? { role: "tv", depuis, son: actif(), audio } : { role: null }); }
 function dessinerTv() {
   if (page !== "tv") return;
   if (etat.live !== partieId) {

@@ -10,9 +10,13 @@ Sans étape de build. Trois interfaces dans une page : création (`#creation`, `
 - `plateforme.js` : stockage, temps réel, médias et génération. Seul fichier lié à l'hébergement (artefact Claude aujourd'hui, simulation locale en développement).
 - `admin.js`, `telecommande.js`, `tv.js`, `sons.js` : les interfaces.
 
-Jeux : Au plus proche (classique, calories, poids), Culture générale, Le bon ordre, Écran libre. À venir : Une famille en or, Retrouve où c'est, La fausse réponse, Blind test.
+Jeux : Au plus proche (classique, calories, poids), Culture générale, Le bon ordre, Une famille en or, Retrouve où c'est, La fausse réponse, Blind test, Écran libre.
 
-Tests : `node test/regles.mjs` et `node test/app.mjs`.
+La carte est dessinée par `carte.js` à partir de `donnees/monde.json` : contours Natural Earth (domaine public), villes GeoNames (CC BY 4.0).
+
+Les MP3 du blind test sont gardés dans le navigateur (IndexedDB) : l'écran TV doit être ouvert dans celui où ils ont été ajoutés. À remplacer par un stockage serveur dans `plateforme.js`.
+
+Tests : `node test/regles.mjs`, `node test/app.mjs` et `node test/jeux.mjs`.
 
 ## Prototype serveur : `src/` et `public/`
 

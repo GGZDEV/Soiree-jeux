@@ -1,0 +1,43 @@
+// Famille en or, carte, fausse réponse et blind test, de la création à la révélation.
+import { assert, page, photo, texte, debord, finir } from "./commun.mjs";
+import { readFile } from "node:fs/promises";
+const pc = await page("", 1440, 900);
+await pc.click("text=Partir d'un exemple"); await texte(pc, ".plan", "La fausse réponse");
+await pc.click(".noeud.item:has-text('emporte')"); await pc.waitForTimeout(700); await photo(pc, "ed-famille");
+await pc.click(".noeud.item:has-text('New York')"); await pc.fill("#editeur [type=search]", "reykj"); await texte(pc, ".villes", "Reykjav"); await pc.click(".villes button"); await pc.waitForTimeout(500);
+await pc.fill("#editeur [type=search]", "new york"); await pc.click(".villes button >> nth=0"); await pc.waitForTimeout(800); await photo(pc, "ed-carte");
+await pc.click(".noeud.item:has-text('à remplacer')"); await pc.fill(".champ:has-text('Titre') input >> nth=0", "La Bohème"); await pc.fill(".champ:has-text('Artiste') input", "Charles Aznavour");
+await pc.setInputFiles('[aria-label="Fichier audio"]', { name: "extrait.mp3", mimeType: "audio/mpeg", buffer: await readFile(new URL("../public/extrait-test.mp3", import.meta.url)) });
+await texte(pc, ".form", "extrait.mp3"); await photo(pc, "ed-blind"); await texte(pc, ".etat", /^Enregistré$/);
+await debord(pc, "éditeur");
+
+const tv = await page("#tv", 1280, 720), tel = await page("#telecommande", 390, 844);
+await tv.click("#activer"); await texte(tel, ".lien", "TV reliée"); await tel.click(".carte >> text=Ouvrir");
+const plan = tel.locator("[aria-label='Aller à une étape']"), vers = async (t) => plan.selectOption(await plan.locator("option", { hasText: t }).first().getAttribute("value"));
+const suivant = () => tel.click(".barre .primaire"), clic = (sel) => tel.click(sel), pause = () => tv.waitForTimeout(900);
+// Famille en or : camps 1 et 3 contre 2, trois erreurs, vol réussi
+await vers("emporte"); await texte(tv, ".panneau", "1"); assert(!(await tv.textContent("#ecran")).includes("serviette"));
+await clic("[aria-label='Qui a la main ?'] button >> nth=0"); await texte(tv, ".manche", "La main à Équipe rouge, Équipe verte");
+await clic(".cachees button >> nth=0"); await texte(tv, ".ouverte", "Une serviette"); await texte(tv, ".manche", "34 points");
+for (let i = 0; i < 3; i++) await clic("button.danger"); await texte(tv, ".manche", "Vol possible"); await pause(); await photo(tv, "tv-famille"); await photo(tel, "tel-famille", { fullPage: true }); await debord(tel, "famille");
+await clic("text=Vol réussi"); await suivant(); await texte(tv, ".tard", "Un parasol"); await texte(tv, ".joueur", "Équipe bleue+3"); await pause(); await photo(tv, "tv-famille-fin");
+// Carte
+await vers("Liberté"); await texte(tv, "#ecran", "Où se trouve"); assert(!(await tv.textContent("#ecran")).includes("New York"));
+await tel.fill("#telecommande [type=search]", "montreal"); await clic(".villes button >> nth=0"); await texte(tel, ".joueurbtn", "km");
+await tel.fill("#telecommande [type=search]", "paris"); await clic(".villes button >> nth=0");
+const m = await tel.locator(".monde canvas").boundingBox(); await tel.locator(".monde canvas").scrollIntoViewIfNeeded(); await tel.locator(".monde canvas").click({ position: { x: 60, y: 60 } });
+await tel.waitForFunction(() => document.querySelectorAll(".joueurbtn small").length === 3); await photo(tel, "tel-carte", { fullPage: true }); await debord(tel, "carte");
+await suivant(); await texte(tv, ".reponse", "New York"); await texte(tv, ".resultats", "km"); await tv.waitForTimeout(1500); await photo(tv, "tv-carte");
+// Fausse réponse
+await vers("animal national"); for (const [i, t] of ["Le chardon", "Le cerf", "Le monstre du Loch Ness"].entries()) await tel.locator(".saisie.haute input").nth(i).fill(t);
+assert(!(await tv.textContent("#ecran")).includes("cerf")); await suivant(); await texte(tv, ".props", "La licorne"); await texte(tv, ".props", "Le cerf"); assert(!(await tv.textContent("#ecran")).includes("vraie")); await pause(); await photo(tv, "tv-vote");
+const lettre = async (t) => (await tel.locator(".legende li", { hasText: t }).textContent())[0];
+await clic(`[aria-label='Équipe rouge vote ${await lettre("licorne")}']`); await clic(`[aria-label='Équipe bleue vote ${await lettre("chardon")}']`); assert(await tel.isDisabled(`[aria-label='Équipe rouge vote ${await lettre("chardon")}']`)); await photo(tel, "tel-vote", { fullPage: true });
+await suivant(); await texte(tv, ".bonne", "La licorne"); await texte(tv, ".joueur", "Équipe rouge+3"); await pause(); await photo(tv, "tv-fausse");
+// Blind test
+await vers("Morceau 1"); await texte(tv, "#ecran", "Écoute"); assert(!(await tv.textContent("#ecran")).includes("Bohème"));
+await clic("text=Lancer l'extrait"); await texte(tel, "#telecommande", "Le morceau passe sur la TV"); await pause(); await photo(tv, "tv-blind");
+await clic("[aria-label='Titre trouvé par Équipe verte']"); await clic("[aria-label='Artiste trouvé par Équipe rouge']"); await photo(tel, "tel-blind", { fullPage: true });
+await suivant(); await texte(tv, ".reponse", "La Bohème"); await texte(tv, ".sous", "Charles Aznavour"); await pause(); await photo(tv, "tv-blind-fin");
+await suivant(); await texte(tv, "#ecran", "Les scores"); await tel.waitForFunction(() => !document.querySelector(".secret"));
+await finir("quatre nouveaux jeux");

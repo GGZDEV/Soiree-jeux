@@ -23,3 +23,25 @@ p.reveles.push(quiz.items[0].id); p.ajust[b] = -1;
 assert.deepEqual(J.classement(s, p).map((l) => [l.id, l.points]), [[a, 1], [c, 0], [b, -1]]);
 assert.equal(J.nombre("1 234,5"), 1234.5); assert.equal(J.nombre("abc"), null);
 console.log("OK, règles");
+// --- Les quatre jeux suivants ---
+const [famille, carte, fausse, blind] = s.jeux.slice(4);
+assert.deepEqual(J.pointsItem(famille, famille.items[0], { gagnants: [a, c], total: 61 }), { [a]: 3, [c]: 3 });
+assert.deepEqual(J.pointsItem({ ...famille, bareme: "panel" }, famille.items[0], { gagnants: [b], total: 61 }), { [b]: 61 });
+const paris = { lat: 48.853, lng: 2.349 }, ny = { lat: 40.713, lng: -74.006 };
+assert(Math.abs(J.distance(paris, ny) - 5837) < 15);
+assert.deepEqual(J.pointsItem(carte, carte.items[0], { [a]: ny, [b]: paris }), { [a]: 4 });
+const f = fausse.items[0], sf = { faux: { [a]: "Le chardon", [b]: "Le loup", [c]: " " }, votes: { [a]: "vrai", [b]: a, [c]: a } };
+assert.equal(J.propositions(f, sf).length, 3);
+assert.deepEqual(J.pointsItem(fausse, f, sf), { [a]: 4 });
+assert.deepEqual(J.pointsItem(fausse, f, { ...sf, votes: { [a]: a } }), {}); // pas de vote pour soi
+assert.deepEqual(J.pointsItem(blind, blind.items[0], { [a]: { t: true, a: true }, [b]: { a: true }, [c]: {} }), { [a]: 2, [b]: 1 });
+// La TV ne doit rien savoir avant la révélation
+const p2 = { ...J.nouvellePartie(), saisies: { [f.id]: sf, [famille.items[0].id]: { ouvertes: [0], main: "a" }, [carte.items[0].id]: { [a]: ny } } };
+const vue = (jeu, type) => JSON.stringify(J.vueEtape(s, p2, J.etapes(s).find((e) => e.jeu === jeu && e.type === type)));
+assert(!vue(fausse, "question").includes("licorne") && !vue(fausse, "question").includes("chardon"));
+assert(vue(fausse, "vote").includes("licorne") && !/vrai|auteur|votes/.test(vue(fausse, "vote")));
+assert(vue(famille, "question").includes("serviette") && !vue(famille, "question").includes("parasol"));
+assert(!/York|40\.|-74/.test(vue(carte, "question")));
+assert(!/remplacer|Artiste/.test(vue(blind, "question")));
+for (const j of s.jeux) for (const type of Object.keys(J.TYPES)) assert.equal(J.nouveauJeu(type).items.length, 1);
+console.log("OK, nouveaux jeux");

@@ -79,6 +79,23 @@ async function reduire(fichier) {
   return new Promise((ok, ko) => c.toBlob((b) => b ? ok(b) : ko(new Error("Image illisible.")), png ? "image/png" : "image/jpeg", 0.85));
 }
 
+// --- Morceaux : gardés dans ce navigateur, l'hébergement actuel n'accepte pas l'audio ---
+function coffre(mode, action) {
+  return new Promise((ok, ko) => {
+    const o = indexedDB.open("soiree-audio", 1);
+    o.onupgradeneeded = () => o.result.createObjectStore("morceaux");
+    o.onerror = () => ko(new Error("Ce navigateur ne permet pas de garder le fichier."));
+    o.onsuccess = () => { const t = o.result.transaction("morceaux", mode), r = action(t.objectStore("morceaux")); t.oncomplete = () => { o.result.close(); ok(r.result); }; t.onerror = t.onabort = () => { o.result.close(); ko(new Error("Le fichier n'a pas pu être gardé. Libère de la place sur cet appareil.")); }; };
+  });
+}
+export async function garderAudio(fichier) {
+  if (!fichier.type.startsWith("audio/") && !/\.(mp3|m4a|wav|ogg|aac|flac)$/i.test(fichier.name)) throw new Error("Choisis un fichier audio, par exemple un MP3.");
+  const id = uid();
+  await coffre("readwrite", (s) => s.put(new Blob([fichier], { type: fichier.type || "audio/mpeg" }), id));
+  return { id, nom: fichier.name };
+}
+export const lireAudio = (id) => coffre("readonly", (s) => s.get(id));
+
 // --- Génération ---
 export async function generer(prompt, signal) {
   if (!services.sample) throw new Error("La génération n'est pas disponible ici.");

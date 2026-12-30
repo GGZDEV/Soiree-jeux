@@ -6,6 +6,10 @@ export const TYPES = {
   proche: { nom: "Au plus proche", aide: "Chacun donne un nombre, le plus proche marque." },
   quiz: { nom: "Culture générale", aide: "Questions à choix multiples ou libres." },
   ordre: { nom: "Le bon ordre", aide: "Classer 4 à 6 éléments sur papier." },
+  famille: { nom: "Une famille en or", aide: "Deux camps, les réponses du panel cachées, trois erreurs et vol." },
+  carte: { nom: "Retrouve où c'est", aide: "Une photo, chacun place le lieu sur la carte." },
+  fausse: { nom: "La fausse réponse", aide: "Inventer une réponse et piéger les autres." },
+  blind: { nom: "Blind test", aide: "Des extraits musicaux, titre et artiste à trouver." },
   libre: { nom: "Écran libre", aide: "Un titre, un texte, une image ou une vidéo, comme une diapo." },
 };
 export const VARIANTES = {
@@ -14,7 +18,11 @@ export const VARIANTES = {
   poids: { nom: "Poids à rapporter", unite: "kg", regle: "Rapporte un objet du bon poids. Le plus proche marque !" },
 };
 export const EFFETS = { aucun: "Aucun", flou: "Floue, puis nette", zoom: "Très zoomée, puis entière", cases: "Cachée par des cases" };
-export const AMBIANCES = { plateau: "Plaid écossais", fete: "Nappe vichy", jungle: "Velours côtelé", nuit: "Drap lie-de-vin" };
+export const AMBIANCES = { plateau: "Une couleur par jeu", nuit: "Toujours sombre", jungle: "Toujours clair" };
+const REGLES = {
+  quiz: "Écoute bien la question…", ordre: "Remets tout dans le bon ordre !", famille: "Trouve les réponses les plus données par le panel. Trois erreurs, et l'autre camp peut voler la manche.",
+  carte: "Regarde la photo et dis où c'est. Plus tu es près, plus tu marques.", fausse: "Écris une fausse réponse crédible, puis trouve la vraie.", blind: "Écoute, et trouve le titre et l'artiste.",
+};
 
 export const nouveauJoueur = (nom, i) => ({ id: uid(), nom, couleur: COULEURS[i % COULEURS.length] });
 
@@ -33,6 +41,13 @@ export function nouvelElement(type, brut = {}) {
     const liste = Array.isArray(brut.elements) ? brut.elements.slice(0, 6) : [{}, {}, {}, {}];
     base.elements = liste.map((e) => ({ t: texte(e?.t), v: texte(e?.v) }));
   }
+  if (type === "famille") base.reponses = (Array.isArray(brut.reponses) ? brut.reponses.slice(0, 8) : [{}, {}, {}, {}, {}]).map((r) => ({ t: texte(r?.t), p: nombre(r?.p) }));
+  if (type === "carte") {
+    const lat = nombre(brut.lieu?.lat), lng = nombre(brut.lieu?.lng);
+    base.lieu = { nom: texte(brut.lieu?.nom), ...(lat != null && lng != null && Math.abs(lat) <= 85 && Math.abs(lng) <= 180 ? { lat, lng } : { lat: null, lng: null }) };
+  }
+  if (type === "fausse") base.reponse = texte(brut.reponse);
+  if (type === "blind") Object.assign(base, { titre: texte(brut.titre), artiste: texte(brut.artiste), audio: null, lien: "", debut: 0, duree: 20 });
   if (type === "libre") base.texte = texte(brut.texte);
   return base;
 }
@@ -41,10 +56,13 @@ export function nouveauJeu(type, variante = "classique") {
   const jeu = { id: uid(), type, titre: type === "proche" && variante !== "classique" ? VARIANTES[variante].nom : TYPES[type].nom, points: 1, bonus: 1, chrono: 0, items: [nouvelElement(type)] };
   if (type === "proche") Object.assign(jeu, { variante, unite: VARIANTES[variante].unite });
   if (type === "ordre") jeu.bonus = 2;
+  if (type === "famille") Object.assign(jeu, { points: 3, bareme: "fixe" });
+  if (type === "carte") Object.assign(jeu, { d3: 100, d2: 500, d1: 1500 });
+  if (type === "fausse") jeu.points = 2;
   return jeu;
 }
 
-export const nouvelleSoiree = (titre = "Nouvelle soirée") => ({ id: uid(), titre, ambiance: "plateau", sons: true, confettis: true, joueurs: [], jeux: [], creee: Date.now(), maj: Date.now() });
+export const nouvelleSoiree = (titre = "Nouvelle soirée") => ({ id: uid(), titre, ambiance: "plateau", sons: true, confettis: false, joueurs: [], jeux: [], creee: Date.now(), maj: Date.now() });
 
 export function dupliquer(soiree) {
   const copie = structuredClone(soiree);
@@ -59,6 +77,8 @@ export function nombre(v) {
   const n = Number(String(v).replace(/[\s\u00a0\u202f]/g, "").replace(",", "."));
   return Number.isFinite(n) ? n : null;
 }
+/** Espace insécable avant ? ! : ; pour ne jamais les laisser seuls à la ligne. */
+export const typo = (t) => String(t ?? "").replace(/ +([?!:;»])/g, "\u00a0$1").replace(/« +/g, "«\u00a0");
 export const ecrire = (n, unite = "") => n == null ? "?" : n.toLocaleString("fr-FR", { maximumFractionDigits: 3 }) + (unite ? "\u00a0" + unite : "");
 export const LETTRES = "ABCDEF";
 
@@ -84,18 +104,42 @@ export function reponseTexte(jeu, item) {
   if (jeu.type === "proche") return ecrire(item.reponse, jeu.unite);
   if (jeu.type === "quiz") return item.mode === "libre" ? item.reponse : `${LETTRES[item.bonne]}. ${item.choix[item.bonne] ?? ""}`;
   if (jeu.type === "ordre") return solutionOrdre(item).join(" ");
+  if (jeu.type === "carte") return item.lieu.nom;
+  if (jeu.type === "fausse") return item.reponse;
+  if (jeu.type === "blind") return [item.titre, item.artiste].filter(Boolean).join(", ");
   return "";
 }
 
 /** Ce qui manque pour que la question soit jouable. */
 export function manque(jeu, item) {
   if (jeu.type === "libre") return !item.q && !item.texte && !item.media ? "Écran vide" : "";
+  if (jeu.type === "blind") return !item.titre.trim() ? "Titre à indiquer" : !item.audio && !item.lien.trim() ? "Musique à ajouter" : "";
+  if (jeu.type === "carte") return item.lieu.lat == null ? "Lieu à placer" : !item.media ? "Photo à ajouter" : "";
   if (!item.q.trim() && !(jeu.variante === "poids")) return "Question à écrire";
+  if (jeu.type === "famille" && item.reponses.some((r) => !r.t.trim() || r.p == null)) return "Réponses à compléter";
+  if (jeu.type === "fausse" && !item.reponse.trim()) return "Réponse à indiquer";
   if (jeu.type === "proche" && item.reponse == null) return jeu.variante === "poids" ? "Poids à indiquer" : "Réponse à indiquer";
   if (jeu.type === "quiz" && item.mode === "libre" && !item.reponse.trim()) return "Réponse à indiquer";
   if (jeu.type === "quiz" && item.mode === "qcm" && item.choix.some((c) => !c.trim())) return "Choix à compléter";
   if (jeu.type === "ordre" && item.elements.some((e) => !e.t.trim())) return "Éléments à compléter";
   return "";
+}
+
+export const MOTS = { famille: "Manche", carte: "Photo", blind: "Morceau", libre: "Écran" };
+
+// --- Lieux ---
+export function distance(a, b) {
+  const r = Math.PI / 180, s = Math.sin(((b.lat - a.lat) * r) / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(((b.lng - a.lng) * r) / 2) ** 2;
+  return 12742 * Math.asin(Math.min(1, Math.sqrt(s)));
+}
+export const ecrireKm = (km) => (km < 1 ? "moins de 1" : ecrire(km < 10 ? Math.round(km * 10) / 10 : Math.round(km))) + "\u00a0km";
+
+// --- La fausse réponse ---
+/** Les propositions dans un ordre mélangé stable. `cle` vaut « vrai » ou l'identifiant de l'auteur. */
+export function propositions(item, s = {}) {
+  const liste = [{ cle: "vrai", t: item.reponse }, ...Object.entries(s.faux ?? {}).filter(([, t]) => t.trim()).map(([cle, t]) => ({ cle, t: t.trim() }))];
+  const poids = (c) => [...(item.id + c)].reduce((n, x) => Math.imul(n ^ x.charCodeAt(0), 16777619) >>> 0, 2166136261);
+  return liste.sort((a, b) => poids(a.cle) - poids(b.cle) || (a.cle < b.cle ? -1 : 1)).map((p, i) => ({ ...p, lettre: String.fromCharCode(65 + i) }));
 }
 
 // --- Déroulé ---
@@ -105,8 +149,9 @@ export function etapes(soiree) {
     if (jeu.type !== "libre") liste.push({ cle: jeu.id, type: "intro", jeu, nom: jeu.titre });
     jeu.items.forEach((item, n) => {
       const base = { jeu, item, n };
-      const nom = jeu.type === "libre" ? item.q || jeu.titre : `Question ${n + 1}`;
+      const nom = jeu.type === "libre" ? item.q || jeu.titre : `${MOTS[jeu.type] ?? "Question"} ${n + 1}`;
       liste.push({ ...base, cle: item.id + "/q", type: "question", nom });
+      if (jeu.type === "fausse") liste.push({ ...base, cle: item.id + "/v", type: "vote", nom: `Vote ${n + 1}` });
       if (jeu.type !== "libre") liste.push({ ...base, cle: item.id + "/r", type: "reponse", nom: `Réponse ${n + 1}` });
     });
     if (jeu.type !== "libre") liste.push({ cle: jeu.id + "/s", type: "scores", jeu, nom: "Scores" });
@@ -114,7 +159,7 @@ export function etapes(soiree) {
   liste.push({ cle: "fin", type: "fin", nom: "Classement final" });
   return liste;
 }
-export const nouvellePartie = () => ({ etape: "accueil", saisies: {}, ajust: {}, reveles: [], ecran: "" });
+export const nouvellePartie = () => ({ etape: "accueil", saisies: {}, ajust: {}, reveles: [], ecran: "", camps: {} });
 export const position = (liste, partie) => Math.max(0, liste.findIndex((e) => e.cle === partie.etape));
 
 // --- Points ---
@@ -128,6 +173,21 @@ export function pointsItem(jeu, item, saisies = {}) {
   }
   if (jeu.type === "quiz") for (const [id, v] of Object.entries(saisies)) if (v === true) pts[id] = pointsJeu;
   if (jeu.type === "ordre") for (const [id, v] of Object.entries(saisies)) if (typeof v === "number" && v > 0) pts[id] = v * pointsJeu + (v === item.elements.length ? bonus : 0);
+  if (jeu.type === "famille") for (const id of saisies.gagnants ?? []) pts[id] = jeu.bareme === "panel" ? Number(saisies.total) || 0 : pointsJeu;
+  if (jeu.type === "carte" && item.lieu.lat != null) {
+    const kms = Object.entries(saisies).filter(([, p]) => p?.lat != null).map(([id, p]) => [id, distance(p, item.lieu)]);
+    const mini = Math.min(...kms.map(([, k]) => k));
+    for (const [id, k] of kms) { const n = (k <= jeu.d3 ? 3 : k <= jeu.d2 ? 2 : k <= jeu.d1 ? 1 : 0) * pointsJeu + (k === mini ? bonus : 0); if (n) pts[id] = n; }
+  }
+  if (jeu.type === "fausse") {
+    const props = propositions(item, saisies).map((p) => p.cle);
+    for (const [id, cle] of Object.entries(saisies.votes ?? {})) {
+      if (!props.includes(cle) || cle === id) continue;
+      const qui = cle === "vrai" ? id : cle;
+      pts[qui] = (pts[qui] ?? 0) + (cle === "vrai" ? pointsJeu : bonus);
+    }
+  }
+  if (jeu.type === "blind") for (const [id, v] of Object.entries(saisies)) { const n = (v?.t ? pointsJeu : 0) + (v?.a ? bonus : 0); if (n) pts[id] = n; }
   return pts;
 }
 const ecart = (a, b) => Math.round(Math.abs(a - b) * 1e6) / 1e6; // 2,3 - 2,1 ne doit pas donner 0,19999
@@ -158,13 +218,13 @@ export function vueEtape(soiree, partie, e, commun = { ambiance: soiree.ambiance
   if (e.type === "scores" || e.type === "fin") return { ...commun, type: e.type, lignes: classement(soiree, partie) };
   const { jeu, item } = e;
   if (e.type === "intro") {
-    const regle = jeu.type === "proche" ? VARIANTES[jeu.variante].regle : jeu.type === "quiz" ? "Écoute bien la question…" : "Remets tout dans le bon ordre !";
-    return { ...commun, type: "intro", titre: jeu.titre, regle };
+    const regle = jeu.type === "proche" ? VARIANTES[jeu.variante].regle : REGLES[jeu.type];
+    return { ...commun, type: "intro", genre: jeu.type, titre: typo(jeu.titre), regle: typo(regle) };
   }
-  const vue = { ...commun, cle: item.id, jeu: jeu.type === "libre" ? "" : jeu.titre, type: e.type, genre: jeu.type, media: item.media, effet: item.effet, numero: `${e.n + 1} / ${jeu.items.length}`, q: item.q };
+  const vue = { ...commun, cle: item.id, jeu: jeu.type === "libre" ? "" : jeu.titre, type: e.type, genre: jeu.type, media: item.media, effet: item.effet, numero: `${e.n + 1} / ${jeu.items.length}`, q: typo(item.q) };
   if (jeu.type === "libre") return { ...vue, numero: "", texte: item.texte };
   const reponse = e.type === "reponse";
-  if (reponse) Object.assign(vue, { effet: "aucun", note: item.note, media: item.mediaR ?? (item.media?.genre === "video" ? null : item.media) });
+  if (reponse) Object.assign(vue, { effet: "aucun", note: typo(item.note), media: item.mediaR ?? (item.media?.genre === "video" ? null : item.media) });
   const pts = reponse ? pointsItem(jeu, item, partie.saisies[item.id]) : {};
   const saisies = partie.saisies[item.id] ?? {};
   const gagnants = soiree.joueurs.filter((j) => pts[j.id] > 0).map((j) => ({ nom: j.nom, couleur: j.couleur, points: pts[j.id] }));
@@ -182,6 +242,32 @@ export function vueEtape(soiree, partie, e, commun = { ambiance: soiree.ambiance
     if (item.mode === "qcm") vue.choix = item.choix;
     if (reponse) { if (item.mode === "qcm") vue.bonne = item.bonne; else vue.reponse = item.reponse; vue.gagnants = gagnants; }
   }
+  if (jeu.type === "famille") {
+    const ouvertes = saisies.ouvertes ?? [];
+    vue.panneau = item.reponses.map((r, i) => reponse || ouvertes.includes(i) ? { t: r.t, p: r.p, tard: reponse && !ouvertes.includes(i) } : null);
+    vue.erreurs = saisies.erreurs ?? 0; vue.vol = !reponse && !!saisies.vol;
+    vue.total = item.reponses.reduce((n, r, i) => n + (ouvertes.includes(i) ? r.p || 0 : 0), 0);
+    vue.main = saisies.main ? campDe(soiree, partie, jeu, saisies.main).map((j) => j.nom).join(", ") : "";
+    if (reponse) vue.gagnants = gagnants;
+  }
+  if (jeu.type === "carte") {
+    vue.q ||= "Où est-ce ?";
+    if (reponse) {
+      vue.media = item.mediaR; vue.reponse = item.lieu.nom;
+      const places = soiree.joueurs.filter((j) => saisies[j.id]?.lat != null && item.lieu.lat != null).map((j) => ({ nom: j.nom, couleur: j.couleur, ...saisies[j.id], km: distance(saisies[j.id], item.lieu), points: pts[j.id] ?? 0 })).sort((a, b) => a.km - b.km);
+      vue.carte = item.lieu.lat == null ? null : { lat: item.lieu.lat, lng: item.lieu.lng, places: places.map(({ nom, couleur, lat, lng }) => ({ nom, couleur, lat, lng })) };
+      vue.lignes = places.map(({ nom, couleur, km, points }) => ({ nom, couleur, valeur: ecrireKm(km), ecart: "", points }));
+    }
+  }
+  if (jeu.type === "fausse" && e.type !== "question") {
+    const votes = Object.entries(saisies.votes ?? {}), nom = (id) => soiree.joueurs.find((j) => j.id === id)?.nom;
+    vue.props = propositions(item, saisies).map((p) => reponse ? { lettre: p.lettre, t: p.t, vrai: p.cle === "vrai", auteur: p.cle === "vrai" ? "" : nom(p.cle) ?? "", votes: votes.filter(([, c]) => c === p.cle).map(([id]) => nom(id)).filter(Boolean) } : { lettre: p.lettre, t: p.t });
+    if (reponse) vue.gagnants = gagnants;
+  }
+  if (jeu.type === "blind") {
+    vue.q = ""; vue.ecoute = !reponse;
+    if (reponse) { vue.reponse = item.titre; vue.artiste = item.artiste; vue.gagnants = gagnants; }
+  }
   if (jeu.type === "ordre") {
     const rang = melange(item);
     if (reponse) { vue.solution = item.elements.map((el, i) => ({ lettre: LETTRES[rang.indexOf(i)], t: el.t, v: el.v })); vue.gagnants = gagnants; }
@@ -190,6 +276,13 @@ export function vueEtape(soiree, partie, e, commun = { ambiance: soiree.ambiance
   return vue;
 }
 
+/** Les deux camps d'une famille en or : ceux choisis sur la télécommande, sinon un joueur sur deux. */
+export function camps(soiree, partie, jeu) {
+  const c = partie.camps?.[jeu.id] ?? {};
+  return Object.fromEntries(soiree.joueurs.map((j, i) => [j.id, c[j.id] ?? (i % 2 ? "b" : "a")]));
+}
+export const campDe = (soiree, partie, jeu, camp) => { const c = camps(soiree, partie, jeu); return soiree.joueurs.filter((j) => c[j.id] === camp); };
+
 // --- Génération ---
 const FORMATS = {
   proche: (v) => v === "poids"
@@ -197,24 +290,28 @@ const FORMATS = {
     : `{"q": "question dont la réponse est un nombre", "reponse": nombre sans unité, "note": "précision courte affichée avec la réponse"}`,
   quiz: () => 'soit {"mode":"qcm","q":"question","choix":["4 choix"],"bonne": index 0 à 3 du bon choix,"note":"anecdote courte"}, soit {"mode":"libre","q":"question","reponse":"réponse courte","note":"anecdote courte"}',
   ordre: () => '{"q":"consigne de classement qui précise le sens, par exemple Du plus ancien au plus récent","elements":[4 à 6 objets {"t":"nom court","v":"valeur affichée à la révélation"} DÉJÀ dans le bon ordre]}',
+  famille: () => '{"q":"question ouverte du type Citez quelque chose que…","reponses":[5 à 7 objets {"t":"réponse courte","p": nombre de personnes sur 100}, de la plus à la moins donnée, total inférieur ou égal à 100]}. Aucun vrai sondage n\'existe : estime des réponses plausibles pour des Français',
+  carte: () => '{"q":"question courte sans nommer le lieu, par exemple Où se trouve ce monument ?","lieu":{"nom":"lieu précis, ville, pays","lat": latitude décimale,"lng": longitude décimale},"note":"anecdote courte"}, avec des lieux très reconnaissables en photo',
+  fausse: () => '{"q":"question surprenante à réponse courte peu connue, à laquelle on peut inventer des réponses crédibles","reponse":"vraie réponse, en quelques mots","note":"explication courte"}',
+  blind: () => '{"titre":"titre exact de la chanson","artiste":"interprète le plus connu"}',
   libre: () => '{"q":"titre court","texte":"une à trois phrases"}',
 };
 const CONSIGNES = "Tu prépares une soirée jeux en famille, en français. N'utilise que des faits dont tu es certain et non ambigus. Questions courtes, lisibles sur une télé, variées et amusantes. La question ne doit jamais contenir sa réponse.";
 export function promptQuestions(jeu, { theme, combien, niveau }) {
-  const deja = jeu.items.map((i) => i.q).filter(Boolean).slice(0, 60);
+  const deja = jeu.items.map((i) => i.titre || i.lieu?.nom || i.q).filter(Boolean).slice(0, 60);
   const cadre = jeu.type === "proche" ? ` Variante : ${VARIANTES[jeu.variante].nom}. Unité des réponses : ${jeu.unite || "à préciser dans la question"}.${jeu.variante === "calories" ? " Demande les calories d'un aliment du quotidien en donnant toujours la portion ou le poids." : ""}` : "";
   return `${CONSIGNES}\n\nJeu : ${TYPES[jeu.type].nom}.${cadre}\nThème : ${theme || "varié"}\nNiveau : ${niveau}\nNombre : ${combien}\n\nNe reprends pas ces questions : ${JSON.stringify(deja)}\n\nRéponds uniquement avec un tableau JSON de ${combien} objets de cette forme : ${FORMATS[jeu.type](jeu.variante)}`;
 }
 export function promptSoiree({ theme, niveau }) {
-  return `${CONSIGNES}\n\nCompose une soirée de 4 jeux avec 5 éléments chacun.\nThème : ${theme || "varié"}\nNiveau : ${niveau}\n\nRéponds uniquement avec un objet JSON : {"titre":"titre court de la soirée","quiz":[...],"calories":[...],"ordre":[...],"proche":[...]}\nFormat des éléments.\nquiz : ${FORMATS.quiz()}\ncalories : {"q":"calories d'un aliment du quotidien avec sa portion","reponse": nombre de kcal,"note":"précision courte"}\nordre : ${FORMATS.ordre()}\nproche : ${FORMATS.proche()}, avec l'unité écrite dans la question`;
+  return `${CONSIGNES}\n\nCompose une soirée de 6 jeux : 5 éléments pour quiz et calories, 3 pour les autres.\nThème : ${theme || "varié"}\nNiveau : ${niveau}\n\nRéponds uniquement avec un objet JSON : {"titre":"titre court de la soirée","quiz":[...],"calories":[...],"ordre":[...],"proche":[...],"famille":[...],"fausse":[...]}\nFormat des éléments.\nquiz : ${FORMATS.quiz()}\ncalories : {"q":"calories d'un aliment du quotidien avec sa portion","reponse": nombre de kcal,"note":"précision courte"}\nordre : ${FORMATS.ordre()}\nproche : ${FORMATS.proche()}, avec l'unité écrite dans la question\nfamille : ${FORMATS.famille()}\nfausse : ${FORMATS.fausse()}`;
 }
 export function lireElements(type, brut) {
   if (!Array.isArray(brut)) return [];
-  return brut.filter((b) => b && typeof b === "object").map((b) => ({ ...nouvelElement(type, b), averifier: true })).filter((i) => i.q || type === "proche");
+  return brut.filter((b) => b && typeof b === "object").map((b) => ({ ...nouvelElement(type, b), averifier: true })).filter((i) => i.q || i.titre || type === "proche");
 }
 export function lireSoiree(brut) {
   const soiree = nouvelleSoiree(String(brut?.titre || "Soirée générée"));
-  for (const [cle, type, variante, titre] of [["quiz", "quiz"], ["calories", "proche", "calories", "Combien de calories ?"], ["ordre", "ordre"], ["proche", "proche", "classique"]]) {
+  for (const [cle, type, variante, titre] of [["quiz", "quiz"], ["calories", "proche", "calories", "Combien de calories ?"], ["ordre", "ordre"], ["proche", "proche", "classique"], ["famille", "famille"], ["fausse", "fausse"]]) {
     const items = lireElements(type, brut?.[cle]);
     if (!items.length) continue;
     const jeu = nouveauJeu(type, variante);
@@ -241,6 +338,10 @@ export function exemple() {
     ]),
     jeu("proche", "poids", "", [{ q: "Rapporte un objet qui pèse…", reponse: 2.3 }]),
     jeu("ordre", undefined, "", [{ q: "Du plus ancien au plus récent", elements: [{ t: "La tour Eiffel", v: "1889" }, { t: "Premiers pas sur la Lune", v: "1969" }, { t: "Chute du mur de Berlin", v: "1989" }, { t: "Premier iPhone", v: "2007" }] }]),
+    jeu("famille", undefined, "", [{ q: "Citez quelque chose qu'on emporte à la plage", reponses: [{ t: "Une serviette", p: 34 }, { t: "De la crème solaire", p: 27 }, { t: "Un parasol", p: 15 }, { t: "Un livre", p: 10 }, { t: "Un ballon", p: 6 }], note: "Panel imaginaire." }]),
+    jeu("carte", undefined, "", [{ q: "Où se trouve la statue de la Liberté ?", lieu: { nom: "New York, États-Unis", lat: 40.689, lng: -74.045 }, note: "Une réplique se trouve aussi à Paris, sur l'île aux Cygnes." }]),
+    jeu("fausse", undefined, "", [{ q: "Quel est l'animal national de l'Écosse ?", reponse: "La licorne" }]),
+    jeu("blind", undefined, "", [{ titre: "Titre à remplacer", artiste: "Artiste" }]),
   ];
   return s;
 }

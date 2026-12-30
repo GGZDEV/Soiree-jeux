@@ -1,10 +1,11 @@
 import { h, mettre, pluriel } from "./dom.js";
 import * as P from "./plateforme.js";
 import { creerTv } from "./tv.js";
-import { etapes, position, nouvellePartie, classement, reponseTexte, vueTv, nombre, pointsItem, nouveauJoueur, TYPES } from "./jeux.js";
+import { etapes, position, nouvellePartie, classement, reponseTexte, vueTv, nombre, pointsItem, nouveauJoueur, camps, propositions, distance, ecrireKm, typo } from "./jeux.js";
+import { creerCarte, creerRecherche } from "./carte.js";
 
 export function creerTelecommande(el, etat) {
-  let partie = null, id = null, tv = null, quitter = () => {}, signature = "", choixForce = false, aConfirmer = "";
+  let partie = null, id = null, tv = null, quitter = () => {}, signature = "", choixForce = false, aConfirmer = "", carte = null, pointe = null;
   const erreur = h("p.erreur", { role: "alert" });
   const lien = h("span.lien"), titre = h("strong"), ecran = h("div"), apercu = h("details.apercu", null, h("summary", null, "Voir l'écran TV ici"), ecran);
   const actuel = h("section"), saisie = h("section"), scores = h("section"), effets = h("section"), plan = h("section"), choix = h("section"), barre = h("nav.barre");
@@ -47,13 +48,14 @@ export function creerTelecommande(el, etat) {
 
   function dessinerSaisie(s, e) {
     // On ne reconstruit pas les champs pendant la frappe.
-    const sig = JSON.stringify([e.cle.slice(0, -2), s.joueurs, e.jeu?.type, e.item?.elements?.length]);
-    if (sig === signature && saisie.contains(document.activeElement)) return;
+    const sig = JSON.stringify([e.cle, s.joueurs, e.jeu?.type, e.item?.elements?.length]), actif = document.activeElement;
+    if (sig === signature && saisie.contains(actif) && ["INPUT", "SELECT"].includes(actif.tagName)) return;
     signature = sig;
     saisie.hidden = !(e.item && e.jeu.type !== "libre");
     if (saisie.hidden) return;
     const { jeu, item } = e, s0 = partie.saisies[item.id] ?? {};
     const poser = (jid, v) => { const m = (partie.saisies[item.id] ??= {}); if (v == null || v === false) delete m[jid]; else m[jid] = v; sauver(); };
+    if (SAISIES[jeu.type]) return SAISIES[jeu.type](s, e);
     const titres = { proche: jeu.variante === "poids" ? "Poids pesés" : "Réponses de chacun", quiz: "Qui a trouvé ?", ordre: "Combien de bien placés ?" };
     mettre(saisie, h("h2", null, titres[jeu.type]), !s.joueurs.length && h("p", null, "Ajoute des joueurs plus bas pour compter les points."),
       jeu.type === "quiz"
@@ -64,9 +66,67 @@ export function creerTelecommande(el, etat) {
             : h("select", { onchange: (ev) => poser(j.id, ev.target.value === "" ? null : +ev.target.value) }, h("option", { value: "" }, "–"), item.elements.map((_, n) => n).concat(item.elements.length).map((n) => h("option", { value: n, selected: s0[j.id] === n }, String(n)))))));
   }
 
+  const besoin = (s) => !s.joueurs.length && h("p", null, "Ajoute des joueurs plus bas pour compter les points.");
+  const donnees = (item) => (partie.saisies[item.id] ??= {});
+  const SAISIES = {
+    famille(s, { jeu, item, type }) {
+      const d = partie.saisies[item.id] ?? {}, c = camps(s, partie, jeu), noms = (k) => s.joueurs.filter((j) => c[j.id] === k).map((j) => j.nom).join(", ") || "personne";
+      const poser = (maj) => { Object.assign(donnees(item), maj); sauver(); };
+      const total = (o) => item.reponses.reduce((n, r, i) => n + (o.includes(i) ? r.p || 0 : 0), 0);
+      const ouvertes = d.ouvertes ?? [], autre = d.main === "a" ? "b" : "a";
+      const gagner = (k) => poser({ gagnant: k, gagnants: s.joueurs.filter((j) => c[j.id] === k).map((j) => j.id), total: total(ouvertes), vol: false });
+      const choixCamp = (titre, actuel, action) => h("div.touches", { role: "group", "aria-label": titre }, ["a", "b"].map((k) => h("button", { "aria-pressed": String(actuel === k), onclick: () => action(k) }, noms(k))));
+      mettre(saisie, besoin(s),
+        h("details", { open: !d.main && type === "question" && jeu.items[0] === item }, h("summary", null, "Les deux camps"), s.joueurs.map((j) => h("div.saisie", { style: { "--j": j.couleur } }, h("span", null, j.nom), h("select", { "aria-label": "Camp de " + j.nom, onchange: (ev) => { ((partie.camps ??= {})[jeu.id] ??= {})[j.id] = ev.target.value; ev.target.blur(); sauver(); } }, [["a", "Camp 1"], ["b", "Camp 2"]].map(([v, n]) => h("option", { value: v, selected: c[j.id] === v }, n)))))),
+        type === "question" && [h("h2", null, "Qui a la main ?"), choixCamp("Qui a la main ?", d.main, (k) => poser({ main: k }))],
+        h("h2", null, "Réponses du panel"), h("ol.cachees", null, item.reponses.map((r, i) => h("li", null, h("button", { "aria-pressed": String(ouvertes.includes(i)), onclick: () => poser({ ouvertes: ouvertes.includes(i) ? ouvertes.filter((x) => x !== i) : [...ouvertes, i] }) }, h("span", null, r.t), h("b", null, String(r.p ?? "")))))),
+        type === "question" && h("div.ligne", null, h("button.danger", { disabled: (d.erreurs ?? 0) >= 3, onclick: () => { const n = (d.erreurs ?? 0) + 1; poser({ erreurs: n, vol: n >= 3 }); } }, `Erreur (${d.erreurs ?? 0} sur 3)`), h("button", { disabled: !d.erreurs, onclick: () => poser({ erreurs: d.erreurs - 1, vol: false }) }, "Annuler une erreur")),
+        d.vol && d.main && h("div.alerte", null, h("span", null, `${noms(autre)} peut voler la manche avec une seule réponse.`), h("button", { onclick: () => gagner(autre) }, "Vol réussi"), h("button", { onclick: () => gagner(d.main) }, "Vol raté")),
+        h("h2", null, "Qui gagne la manche ?"), choixCamp("Qui gagne la manche ?", d.gagnant, gagner), h("p.fil", null, jeu.bareme === "panel" ? `${total(ouvertes)} points en jeu.` : `${jeu.points} points pour la manche.`));
+    },
+    carte(s, { item }) {
+      if (carte?.item !== item.id) {
+        const c = creerCarte({ surPlace: (p) => carte.placer(p) });
+        const placer = (p) => {
+          if (!pointe) return;
+          donnees(item)[pointe] = { lat: Math.round(p.lat * 1e4) / 1e4, lng: Math.round(p.lng * 1e4) / 1e4 };
+          const s2 = soiree(), libre = s2.joueurs.find((j) => partie.saisies[item.id][j.id]?.lat == null);
+          if (libre) pointe = libre.id;
+          sauver();
+        };
+        carte = { item: item.id, c, placer, recherche: creerRecherche((v) => { c.centrer(v.lat, v.lng); placer(v); }) };
+        pointe = null;
+      }
+      const d = partie.saisies[item.id] ?? {};
+      if (!s.joueurs.some((j) => j.id === pointe)) pointe = (s.joueurs.find((j) => d[j.id]?.lat == null) ?? s.joueurs[0])?.id ?? null;
+      const nom = s.joueurs.find((j) => j.id === pointe)?.nom;
+      carte.c.montrer([...s.joueurs.filter((j) => d[j.id]?.lat != null).map((j) => ({ ...d[j.id], nom: j.nom, couleur: j.couleur })), ...(item.lieu.lat != null ? [{ ...item.lieu, vrai: true, couleur: "#1f1712" }] : [])]);
+      mettre(saisie, h("h2", null, "Réponses de chacun"), besoin(s), h("div.touches", null, s.joueurs.map((j) => h("button.joueurbtn", { style: { "--j": j.couleur }, "aria-pressed": String(j.id === pointe), onclick: () => { pointe = j.id; dessiner(); } }, j.nom, d[j.id]?.lat != null && item.lieu.lat != null ? h("small", null, ecrireKm(distance(d[j.id], item.lieu))) : null))),
+        nom && h("p", null, `Touche la carte pour placer ${nom}, ou cherche une ville. Le point noir est la réponse.`), carte.recherche, carte.c.el,
+        d[pointe]?.lat != null && h("button", { onclick: () => { delete donnees(item)[pointe]; sauver(); } }, `Retirer le point de ${nom}`));
+    },
+    fausse(s, { item, type }) {
+      const d = partie.saisies[item.id] ?? {};
+      if (type === "question") return mettre(saisie, h("h2", null, "Fausses réponses"), h("p", null, "Recopie ce que chacun a écrit. Rien ne s'affiche avant le vote."), besoin(s), s.joueurs.map((j) => h("label.saisie.haute", { style: { "--j": j.couleur } }, h("span", null, j.nom), h("input", { value: d.faux?.[j.id] ?? "", autocomplete: "off", maxLength: 80, oninput: (ev) => { (donnees(item).faux ??= {})[j.id] = ev.target.value; sauver(); } }))));
+      const props = propositions(item, d);
+      mettre(saisie, h("h2", null, "Qui vote quoi ?"), h("ol.legende", null, props.map((p) => h("li", null, h("b", null, p.lettre + ". "), p.t, h("small", null, p.cle === "vrai" ? " la vraie" : " " + (s.joueurs.find((j) => j.id === p.cle)?.nom ?? ""))))),
+        s.joueurs.map((j) => h("div.vote", { style: { "--j": j.couleur } }, h("span", null, j.nom), h("div.lettres", null, props.map((p) => h("button", { disabled: p.cle === j.id, "aria-label": `${j.nom} vote ${p.lettre}`, "aria-pressed": String(d.votes?.[j.id] === p.cle), onclick: () => { const v = (donnees(item).votes ??= {}); if (v[j.id] === p.cle) delete v[j.id]; else v[j.id] = p.cle; sauver(); } }, p.lettre))))));
+    },
+    blind(s, { item }) {
+      const d = partie.saisies[item.id] ?? {};
+      const basculer = (id, k) => { const m = (donnees(item)[id] ??= {}); m[k] = !m[k]; sauver(); };
+      const textes = { chargement: "Chargement du morceau…", lecture: "Le morceau passe sur la TV.", absent: "Ce morceau n'est pas sur l'appareil de la TV. Ouvre l'écran TV dans le navigateur où tu l'as ajouté.", bloque: "Le son est bloqué : clique une fois sur l'écran TV.", illisible: "Ce fichier est illisible.", depasse: "Le début dépasse la fin du morceau." };
+      const lien = /^https:\/\//.test(item.lien) ? item.lien : null;
+      mettre(saisie, h("h2", null, "Musique"),
+        item.audio && [h("div.ligne", null, h("button.primaire", { disabled: !tv, onclick: () => commander({ t: "audio", id: item.audio.id, debut: item.debut, duree: item.duree }) }, "Lancer l'extrait"), h("button", { disabled: !tv, onclick: () => commander({ t: "audio", id: item.audio.id, debut: item.debut, duree: 600 }) }, "Sans limite"), h("button", { disabled: !tv, onclick: () => commander({ t: "stopaudio" }) }, "Arrêter")), h("p", { role: "status" }, !tv ? "Ouvre l'écran TV pour lancer la musique." : textes[tv.audio] ?? (tv.son ? "Prêt." : textes.bloque))],
+        lien && h("a.bouton", { href: lien, target: "_blank", rel: "noopener" }, "Ouvrir le lien sur ce téléphone"),
+        !item.audio && !lien && h("p", null, "Aucune musique ajoutée pour ce morceau."),
+        h("h2", null, "Qui a trouvé ?"), besoin(s), s.joueurs.map((j) => h("div.vote", { style: { "--j": j.couleur } }, h("span", null, j.nom), h("div.lettres", null, [["t", "Titre"], ["a", "Artiste"]].map(([k, n]) => h("button", { "aria-label": `${n} trouvé par ${j.nom}`, "aria-pressed": String(!!d[j.id]?.[k]), onclick: () => basculer(j.id, k) }, n))))));
+    },
+  };
+
   function dessiner() {
     const s = soiree(), choisir = choixForce || !s || !partie;
-    el.dataset.ambiance = s?.ambiance ?? "plateau";
     lien.textContent = tv ? (tv.son ? "TV reliée" : "TV sans son") : "TV absente";
     lien.className = "lien" + (tv ? " ok" : "");
     titre.textContent = choisir ? "Télécommande" : s.titre;
@@ -76,12 +136,12 @@ export function creerTelecommande(el, etat) {
     const liste = etapes(s), i = position(liste, partie), e = liste[i], suite = liste[i + 1], avant = liste[i - 1];
     if (apercu.open) miniTv.montrer(vueTv(s, partie));
     const rang = e.jeu ? s.jeux.indexOf(e.jeu) + 1 : 0;
-    const nomEtape = { accueil: "Accueil", intro: "Présentation du jeu", scores: "Scores", fin: "Classement final", question: e.nom, reponse: e.nom }[e.type];
+    const nomEtape = { accueil: "Accueil", intro: "Présentation du jeu", scores: "Scores", fin: "Classement final", question: e.nom, vote: e.nom, reponse: e.nom }[e.type];
     const rep = e.item ? reponseTexte(e.jeu, e.item) : "";
     mettre(actuel, h("p.fil", null, e.jeu ? `Jeu ${rang} sur ${s.jeux.length}, ${e.jeu.titre}` : "Soirée"), h("h2", null, nomEtape),
       partie.ecran && h("div.ligne.alerte", null, h("span", null, partie.ecran === "noir" ? "La TV affiche un écran noir." : "La TV affiche les scores."), h("button", { onclick: () => { partie.ecran = ""; sauver(); } }, "Reprendre")),
-      e.item?.q && h("p.q", null, e.item.q),
-      rep && h("p.secret", null, e.type === "question" ? "Réponse, visible par toi seul : " : "Réponse : ", h("b", null, rep)),
+      e.item?.q && h("p.q", null, typo(e.item.q)),
+      rep && h("p.secret", null, e.type !== "reponse" ? "Réponse, visible par toi seul : " : "Réponse : ", h("b", null, rep)),
       e.type === "question" && e.item.note && h("p.fil", null, e.item.note),
       e.item?.media?.genre === "video" && e.type === "question" && h("div.ligne", null, h("button", { disabled: !tv, onclick: () => commander({ t: "video" }) }, "Lecture / pause"), h("button", { disabled: !tv, onclick: () => commander({ t: "video", debut: true }) }, "Depuis le début")),
       e.type === "question" && e.jeu.type !== "libre" && h("div.ligne", null, h("button", { disabled: !tv, onclick: () => commander({ t: "chrono", s: e.jeu.chrono || 30 }) }, `Chrono ${e.jeu.chrono || 30} s`), h("button", { disabled: !tv, onclick: () => commander({ t: "stopchrono" }) }, "Arrêter le chrono")));
@@ -102,7 +162,7 @@ export function creerTelecommande(el, etat) {
       liste.map((x) => h("option", { value: x.cle, selected: x === e }, x.type === "intro" || !x.jeu || x.jeu.type === "libre" ? x.nom : "\u2003" + x.nom + (x.item?.q ? " : " + x.item.q.slice(0, 45) : "")))),
       h("div.ligne", null, h("button", { onclick: () => { choixForce = true; dessiner(); scrollTo(0, 0); } }, "Changer de soirée"), h("a.bouton", { href: "#soiree-" + s.id }, "Modifier la soirée")));
 
-    const texteSuite = !suite ? "Terminé" : suite.type === "reponse" ? "Révéler la réponse" : suite.type === "scores" ? "Voir les scores" : suite.type === "fin" ? "Classement final" : suite.type === "intro" ? "Jeu suivant" : e.type === "intro" ? "Première question" : suite.jeu.type === "libre" ? "Écran suivant" : "Question suivante";
+    const texteSuite = !suite ? "Terminé" : suite.type === "vote" ? "Passer au vote" : suite.type === "reponse" ? "Révéler la réponse" : suite.type === "scores" ? "Voir les scores" : suite.type === "fin" ? "Classement final" : suite.type === "intro" ? "Jeu suivant" : e.type === "intro" ? "Première question" : suite.jeu.type === "libre" ? "Écran suivant" : "Question suivante";
     mettre(barre, h("button", { disabled: !avant, onclick: () => aller(avant.cle) }, "Retour"), h("button.primaire", { disabled: !suite, onclick: () => aller(suite.cle) }, texteSuite));
   }
   apercu.ontoggle = () => { if (partie) dessiner(); };

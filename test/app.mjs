@@ -1,20 +1,5 @@
-// Parcours complet dans l'appli, avec le stockage de développement. SHOTS=dossier pour des captures.
-import { createRequire } from "node:module";
-import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
-import assert from "node:assert/strict";
-const { chromium } = createRequire(import.meta.url)("playwright");
-const types = { html: "text/html", js: "text/javascript", css: "text/css", jpg: "image/jpeg", woff2: "font/woff2" };
-const srv = createServer(async (q, r) => { const f = q.url.split("?")[0].slice(1) || "index.html"; try { const d = await readFile(new URL("../app/" + f, import.meta.url)); r.writeHead(200, { "Content-Type": types[f.split(".").pop()] }); r.end(d); } catch { r.writeHead(404).end(); } }).listen(0);
-const base = `http://localhost:${srv.address().port}/`, S = process.env.SHOTS;
-const nav = await chromium.launch(), ctx = await nav.newContext({ viewport: { width: 1440, height: 900 } });
-await ctx.addInitScript(() => { window.simulerClaude = async (p) => p.includes('"titre"') ? { titre: "Soirée cinéma", quiz: [{ mode: "qcm", q: "Qui a réalisé Titanic ?", choix: ["Spielberg", "Cameron", "Lucas", "Besson"], bonne: 1 }], calories: [{ q: "Pop-corn, 50 g ?", reponse: 190 }] } : [{ mode: "libre", q: "Question générée ?", reponse: "Oui" }, { mode: "qcm", q: "Autre ?", choix: ["A", "B", "C", "D"], bonne: 2 }]; });
-const erreurs = [];
-const page = async (h, w, ht) => { const p = await ctx.newPage(); p.on("pageerror", (e) => erreurs.push(h + " " + e.message)); p.setDefaultTimeout(6000); await p.setViewportSize({ width: w, height: ht }); await p.goto(base + h); return p; };
-const photo = (p, n, o) => S && p.screenshot({ path: `${S}/${n}.png`, ...o });
-const texte = (p, sel, t) => p.locator(sel, { hasText: t }).first().waitFor();
-const debord = async (p, n) => assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "débordement " + n);
-
+// Création, génération, partie et reprise.
+import { S, assert, page, photo, texte, debord, finir } from "./commun.mjs";
 const pc = await page("", 1440, 900);
 await texte(pc, "#liste", "Aucune soirée");
 // Création manuelle
@@ -69,15 +54,9 @@ await vers("qui pèse");
 await texte(tv, "#ecran", "2,3 kg").catch(async (e) => { console.log(await tv.textContent("#ecran"), "|", await tel.textContent("#telecommande section")); throw e; });
 await vers("plus ancien"); await texte(tv, "#ecran", "tour Eiffel");
 await tel.locator(".saisie select").first().selectOption("4"); await suivant(); await texte(tv, ".suite", "1889"); await tv.waitForTimeout(2200); await photo(tv, "tv-ordre");
-await suivant(); await suivant(); await texte(tv, "#ecran", "Classement final"); await texte(tv, ".scores li >> nth=0", "Équipe rouge");
-if (S) for (const a of ["fete", "jungle", "nuit"]) {
-  const [e, p] = [await page("#tv", 1280, 720), a];
-  await e.evaluate((p) => { for (const k of Object.keys(localStorage)) if (k.startsWith("doc-soirees/")) { const s = JSON.parse(localStorage[k]); s.ambiance = p; localStorage[k] = JSON.stringify(s); } for (const k of Object.keys(localStorage)) if (k.startsWith("doc-parties/")) { const s = JSON.parse(localStorage[k]); const so = JSON.parse(localStorage["doc-soirees/" + k.slice(12)]); s.etape = p === "fete" ? so.jeux[1].id : p === "jungle" ? so.jeux[0].items[0].id + "/r" : "fin"; localStorage[k] = JSON.stringify(s); } }, p);
-  await e.reload(); await e.waitForTimeout(3500); await photo(e, "decor-" + a); await e.close();
-}
+await vers("Classement final"); await texte(tv, "#ecran", "Classement final"); await tv.waitForTimeout(1200); await photo(tv, "tv-fin"); await texte(tv, ".scores li >> nth=0", "Équipe rouge");
 // Mobile
 const ml = await page("", 390, 844); await ml.waitForTimeout(400); await debord(ml, "liste mobile"); await photo(ml, "mobile-liste");
 const mob = await page("", 390, 844); await mob.click(".carte:has-text('Léa') >> text=Modifier"); await debord(mob, "éditeur mobile"); await mob.click(".noeud.item"); await mob.waitForTimeout(600); await photo(mob, "mobile"); await debord(mob, "question mobile");
 await pc.bringToFront(); await pc.click(".carte:has-text('cinéma') >> text=Supprimer"); await pc.click(".danger"); await pc.waitForFunction(() => !document.querySelector(".cartes").textContent.includes("cinéma"));
-assert.deepEqual(erreurs, []);
-await nav.close(); srv.close(); console.log("OK, parcours complet");
+await finir("parcours complet");
