@@ -1,9 +1,9 @@
-import { h, mettre } from "./dom.js";
+import { h, mettre, pluriel } from "./dom.js";
 import { urlMedia, poserSource, lireAudio } from "./plateforme.js";
 import { jouer, actif, extrait, couperExtrait } from "./sons.js";
 import { creerCarte } from "./carte.js";
 import { creerPlateau } from "./plateau.js";
-import { LETTRES, ecrire } from "./jeux.js";
+import { LETTRES, ecrire, gains } from "./jeux.js";
 import { creerPub } from "./video.js";
 import { couleurDe, fondDe } from "./styles.js";
 /** Adresse de cette page, pour le QR code. Dans un artefact Claude, la page ne connaît pas son lien public. */
@@ -87,7 +87,7 @@ const MODES = { intro: "generique", reponse: "joie", fin: "joie", question: "sus
 /** Un écran TV dans `el`. `muet` : simple aperçu, sans son, sans animation du décor ni lecture automatique. */
 export function creerTv(el, { muet = false, surAudio = () => {} } = {}) {
   const calme = muet || matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let derniere = "", vue = null, minuteur, pub = null, clePub = "", compteur = 0;
+  let derniere = "", vue = null, minuteur, pub = null, clePub = "", compteur = 0, arrivee = 0, partieSuivie = null, connus = [], attente;
   const plateau = creerPlateau(!muet), scene = h("div.scene"), jeu = h("div.jeutv", { hidden: true }), chrono = h("div.chrono", { hidden: true }), effets = h("div.effets");
   el.classList.add("tv");
   mettre(el, plateau.el, effets, scene, jeu, chrono);
@@ -117,7 +117,22 @@ export function creerTv(el, { muet = false, surAudio = () => {} } = {}) {
     const lot = Array.from({ length: 80 }, (_, i) => h("i", { style: { left: Math.random() * 100 + "%", background: ["#fff", couleurDe(vue?.genre), "#ffd75e"][i % 3], "animation-delay": Math.random() * 0.8 + "s", "animation-duration": 2 + Math.random() * 1.6 + "s", "--r": Math.random() * 900 + "deg" } }));
     effets.append(...lot); setTimeout(() => lot.forEach((e) => e.remove()), 4600);
   }
+  function annoncerGains(liste) {
+    el.querySelector(".gains")?.remove();
+    const n = h("div.gains", { role: "status" }, h("ul", null, liste.map((g) => h("li", { style: { "--j": g.couleur } }, h("span", null, g.nom), " gagne ", h("b", null, pluriel(g.points, "point"))))));
+    el.append(n); setTimeout(() => n.remove(), 1200); // 0,2 s d'entrée puis une seconde pleine
+  }
   return {
+    /** Annonce au milieu de l'écran les points gagnés depuis le dernier appel. À l'ouverture d'une partie, on note les scores sans rien annoncer. */
+    scores(partie, lignes) {
+      clearTimeout(attente);
+      if (partie !== partieSuivie) { partieSuivie = partie; connus = lignes; return; }
+      const liste = gains(connus, lignes);
+      if (!liste.length) { connus = lignes; return; }
+      // Regroupe les appuis rapprochés, et laisse d'abord voir la réponse qui vient d'arriver (plus longtemps si un nombre défile).
+      const delai = Math.max(400, arrivee + (vue?.type === "reponse" ? (vue.compte ? 2300 : 1000) : 0) - performance.now());
+      attente = setTimeout(() => { if (vue?.type === "noir") return; connus = lignes; annoncerGains(liste); }, delai);
+    },
     /** Oblige le prochain montrer() à tout redessiner. */
     oublier() { derniere = ""; },
     montrer(v) {
@@ -125,6 +140,7 @@ export function creerTv(el, { muet = false, surAudio = () => {} } = {}) {
       if (texte === derniere) return;
       const meme = vue && vue.type === v.type && vue.cle === v.cle, avant = vue;
       derniere = texte; vue = v;
+      if (!meme) arrivee = performance.now();
       el.dataset.type = v.type; el.dataset.genre = v.genre ?? "";
       el.style.setProperty("--c", couleurDe(v.genre));
       el.style.setProperty("--f", fondDe(v.genre));

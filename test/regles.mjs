@@ -21,6 +21,10 @@ p.saisies[quiz.items[0].id] = { [a]: true };
 assert.equal(J.classement(s, p)[0].points, 0);
 p.reveles.push(quiz.items[0].id); p.ajust[b] = -1;
 assert.deepEqual(J.classement(s, p).map((l) => [l.id, l.points]), [[a, 1], [c, 0], [b, -1]]);
+// Annonce des gains : le total gagné, jamais un retrait
+const pts = (x, y) => [{ id: a, nom: "A", couleur: "#00f", points: x }, { id: b, nom: "B", couleur: "#f00", points: y }];
+assert.deepEqual(J.gains(pts(1, 2), pts(4, 1)), [{ nom: "A", couleur: "#00f", points: 3 }]);
+assert.deepEqual(J.gains(pts(1, 2), pts(1, 2)), []);
 assert.equal(J.nombre("1 234,5"), 1234.5); assert.equal(J.nombre("abc"), null);
 console.log("OK, règles");
 // --- Les quatre jeux suivants ---

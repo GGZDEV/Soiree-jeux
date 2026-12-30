@@ -212,6 +212,12 @@ export function classement(soiree, partie) {
   return lignes;
 }
 
+/** Ce que chacun a gagné entre deux classements. Un point retiré ne s'annonce pas. */
+export function gains(avant, apres) {
+  const connus = Object.fromEntries(avant.map((l) => [l.id, l.points]));
+  return apres.map((l) => ({ nom: l.nom, couleur: l.couleur, points: l.points - (connus[l.id] ?? 0) })).filter((g) => g.points > 0);
+}
+
 // --- Vue de la TV ---
 /** Seule source de ce que la TV reçoit : la réponse n'y figure qu'à l'étape « reponse ». */
 export function vueTv(soiree, partie) {
