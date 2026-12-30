@@ -10,7 +10,7 @@ const $ = (id) => document.getElementById(id);
 const etat = { soirees: [], charge: false, live: undefined };
 const pages = { creation: $("liste"), soiree: $("editeur"), tv: $("tv"), telecommande: $("telecommande") };
 const depuis = Date.now();
-let audio = "", page = "", quitter = () => {}, partieId = null, partie = null;
+let audio = "", page = "", quitter = () => {}, partieId = null, partie = null, etapeVue;
 
 const liste = creerListe($("liste"), etat), editeur = creerEditeur($("editeur"), etat), tele = creerTelecommande($("telecommande"), etat), tv = creerTv($("ecran"), { surAudio: (e) => { audio = e; annoncer(); } });
 
@@ -23,6 +23,7 @@ function dessinerTv() {
   }
   const s = etat.soirees.find((x) => x.id === partieId);
   tv.montrer(vueTv(partie && s, partie));
+  if (partie?.etape !== etapeVue) { etapeVue = partie?.etape; const [id, face] = (etapeVue ?? "").split("/"); if (face === "q") P.precharger(s?.jeux.flatMap((j) => j.items).find((i) => i.id === id)?.mediaR); }
   $("activer").hidden = actif();
 }
 function route() {

@@ -52,6 +52,23 @@ export const presence = (p) => services.room?.presence(p).catch(() => {});
 // --- Médias ---
 /** `src` : image livrée avec le site ; sinon un fichier envoyé par la personne. */
 export const urlMedia = (m) => (m.src ? m.src : services.local ? localStorage["media-" + m.id] : "/_blob/" + m.id);
+// Dans Claude, les images de la banque sont regroupées en lots (outils/lots.py) ; ailleurs, ce sont de simples fichiers.
+let sommaire;
+const lots = new Map();
+async function lireLot(m) {
+  const lire = (f) => fetch("images/" + f).then((r) => { if (!r.ok) throw new Error(f); return r.json(); });
+  const n = (await (sommaire ??= lire("lots.json").catch((e) => { sommaire = null; throw e; })))[m.id];
+  const lot = lots.get(n) ?? lire(`lot-${n}.json`); lots.delete(n); lots.set(n, lot); // le plus récent à la fin
+  if (lots.size > 8) lots.delete(lots.keys().next().value);
+  try { return "data:image/webp;base64," + (await lot)[m.id]; } catch (e) { lots.delete(n); throw e; }
+}
+/** Affiche un média dans une balise ; déclenche « error » s'il est introuvable. */
+export function poserSource(el, m) {
+  if (!m.src?.startsWith("images/") || !window.claude) el.src = urlMedia(m);
+  else lireLot(m).then((u) => (el.src = u), () => el.dispatchEvent(new Event("error")));
+  return el;
+}
+export const precharger = (m) => { if (m?.src) poserSource(new Image(), m); };
 export async function envoyerMedia(fichier) {
   let blob = fichier;
   const video = fichier.type.startsWith("video/");

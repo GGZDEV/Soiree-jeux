@@ -1,5 +1,5 @@
 import { h, mettre } from "./dom.js";
-import { urlMedia, lireAudio } from "./plateforme.js";
+import { urlMedia, poserSource, lireAudio } from "./plateforme.js";
 import { jouer, actif, extrait, couperExtrait } from "./sons.js";
 import { creerCarte } from "./carte.js";
 import { creerPlateau } from "./plateau.js";
@@ -27,9 +27,8 @@ function codeQr() {
 }
 function media(v, muet) {
   if (!v.media) return null;
-  const src = urlMedia(v.media);
-  if (v.media.genre === "video") return h("figure.media", null, h("div.cadre", null, h("video", { src, playsInline: true, muted: muet || !actif(), autoplay: !muet, preload: "metadata" })));
-  const cadre = h("div.cadre", null, h("img", { src, alt: "", onerror: v.edition ? null : (e) => { e.target.closest(".scene")?.classList.remove("duo", "avecmedia"); e.target.closest("figure")?.remove(); } }), v.media.credit && h("small", null, v.media.credit));
+  if (v.media.genre === "video") { const src = urlMedia(v.media); return h("figure.media", null, h("div.cadre", null, h("video", { src, playsInline: true, muted: muet || !actif(), autoplay: !muet, preload: "metadata" }))); }
+  const cadre = h("div.cadre", null, poserSource(h("img", { alt: "", "data-id": v.media.id, onerror: v.edition ? null : (e) => { e.target.closest(".scene")?.classList.remove("duo", "avecmedia"); e.target.closest("figure")?.remove(); } }), v.media), v.media.credit && h("small", null, v.media.credit));
   if (v.effet === "cases") {
     const ordre = Array.from({ length: 24 }, (_, i) => i).sort(() => Math.random() - 0.5);
     cadre.append(h("div.grille", null, ordre.map((n) => h("i", { style: { "animation-delay": 1 + n * 0.85 + "s" } }))));
@@ -140,7 +139,7 @@ export function creerTv(el, { muet = false, surAudio = () => {} } = {}) {
       scene.classList.toggle("duo", cote);
       if (cote) contenu = [contenu[0], h("div.cote", null, contenu.slice(1))];
       // Une correction de texte ou un ajout de points ne doit pas relancer une vidéo ou un effet en cours.
-      const src = (n) => n?.querySelector?.("img,video")?.src, ancien = scene.querySelector("figure.media"), nouveau = contenu[0]?.matches?.("figure.media") ? contenu[0] : null;
+      const src = (n) => { const m = n?.querySelector?.("img,video"); return m && (m.dataset.id ?? m.src); }, ancien = scene.querySelector("figure.media"), nouveau = contenu[0]?.matches?.("figure.media") ? contenu[0] : null;
       if (ancien && nouveau && (ancien === nouveau || (meme && ancien.className === nouveau.className && src(ancien) === src(nouveau)))) { while (ancien.nextSibling) ancien.nextSibling.remove(); scene.append(...contenu.slice(1)); }
       else mettre(scene, contenu);
       if (meme) {

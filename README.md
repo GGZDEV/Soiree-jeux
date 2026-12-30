@@ -11,6 +11,7 @@ Sans étape de build. Trois interfaces dans une page : création (`#creation`, `
 - `admin.js` : accueil, soirée express et soirées enregistrées.
 - `studio.js` : création. Ma soirée à gauche, la banque à droite, chaque question se corrige directement sur le plateau.
 - `video.js` : lecteur de « Devine la pub », fichier ou YouTube, avec le rideau et la coupure. YouTube est bloqué dans un artefact Claude (`youtubePossible`).
+- `outils/lots.py` : images regroupées en lots, seulement pour l'artefact Claude.
 - `banque.js` : pioche, tirage au hasard, questions déjà utilisées, lecture d'une liste collée.
 - `plateau.js` : le décor à LED. `styles.js` : la couleur de chaque jeu, seule source.
 - `telecommande.js`, `tv.js`, `carte.js`, `sons.js` : la partie.
