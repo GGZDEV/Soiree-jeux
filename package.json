@@ -3,6 +3,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node test/regles.mjs && node test/app.mjs && node test/jeux.mjs && node test/images.mjs"
+    "test": "node test/regles.mjs && node test/app.mjs && node test/jeux.mjs && node test/images.mjs && node test/serveur.mjs"
   }
 }

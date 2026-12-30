@@ -1,0 +1,22 @@
+# Les soirées, les fichiers envoyés et le mot de passe sont dans le volume « donnees » : ne jamais le supprimer.
+services:
+  web:
+    build: .
+    image: ${APP_IMAGE:-soireejeux:local}
+    restart: unless-stopped
+    ports:
+      - "192.168.1.236:${APP_PORT:-3700}:3000"
+    volumes:
+      - donnees:/data
+    mem_limit: 256m
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:3000/"]
+      interval: 30s
+      timeout: 5s
+volumes:
+  donnees:

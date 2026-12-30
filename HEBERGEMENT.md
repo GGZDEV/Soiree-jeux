@@ -1,15 +1,14 @@
 # Héberger Soirée jeux
 
-Ce document s'adresse à l'application ou à la personne qui met le site en ligne. Tout ce qui est décrit comme « fait » est dans le dépôt et testé en simulation. Le serveur est **à écrire**.
+Le serveur est écrit : `serveur/serveur.mjs`, lancé par `compose.yaml`. Mise en ligne, mot de passe et données : voir le [README](README.md). Ce document garde les règles que le serveur respecte et ce qu'il faut encore essayer sur de vrais appareils.
 
-## En bref
+## Les choix faits
 
-- **Fait** : toute l'interface, dans `app/`. Fichiers statiques, modules JavaScript, aucune compilation, aucune dépendance.
-- **À faire** : un petit serveur qui sert `app/`, garde les soirées, relie la TV et le téléphone en temps réel, et stocke images, vidéos et MP3.
-- **À modifier côté page** : seulement `app/plateforme.js`. Aucun autre fichier ne connaît l'hébergement.
-- Langage et base de données libres. Une seule famille l'utilise : SQLite ou des fichiers JSON suffisent.
-
-> **Piège** : servi tel quel, le site a l'air de marcher. Il passe en mode simulation, qui garde tout dans un seul navigateur : le téléphone ne pilotera pas la TV. Il faut remplacer `simulation()`.
+- **Temps réel par flux d'événements (SSE)** et non par WebSocket : la page reçoit tout sur `api/flux` et envoie par de simples requêtes. Le proxy n'a besoin d'aucun réglage. Le client est la fonction `serveur()` de `app/plateforme.js`.
+- **Un fichier JSON par document**, écrit en entier ou pas du tout. Chaque document a un numéro de version, pour qu'une page n'affiche jamais un état plus ancien que le sien.
+- **Fichiers envoyés** : type vérifié dans le contenu, identifiant choisi par le serveur, SVG refusé.
+- **Accès** : tout est fermé sans mot de passe, sauf la page de connexion. Dix essais par quart d'heure et par adresse.
+- **`sample`** (questions écrites par une IA) n'est pas branché : le bouton n'apparaît pas.
 
 ## Ce que le propriétaire attend
 
@@ -38,14 +37,14 @@ Ce document s'adresse à l'application ou à la personne qui met le site en lign
 |---|---|---|
 | `script-src` | `https://www.youtube.com` `https://s.ytimg.com` | lecteur YouTube |
 | `frame-src` | `https://www.youtube-nocookie.com` `https://www.youtube.com` | lecteur YouTube |
-| `img-src` | `blob:` `data:` `https://upload.wikimedia.org` | images |
+| `img-src` | `blob:` `data:` `https://upload.wikimedia.org` `https://i.ytimg.com` | images |
 | `media-src` | `blob:` | MP3 |
-| `connect-src` | `https://commons.wikimedia.org` `https://upload.wikimedia.org`, et le WebSocket du site | recherche et import d'images |
+| `connect-src` | `https://commons.wikimedia.org` `https://upload.wikimedia.org` | recherche et import d'images |
 | `style-src` | `'unsafe-inline'` | styles posés par le code |
 
-## 2. Remplacer `simulation()` dans `app/plateforme.js`
+## 2. Le contrat entre la page et le serveur
 
-`demarrer()` contient `const claude = window.claude ?? simulation();`. Remplacer `simulation()` par un client du serveur qui a **la même forme**. La fonction `simulation()`, en bas du fichier, est l'implémentation de référence : la garder pour les tests, par exemple derrière `?simulation`.
+`serveur()` et `simulation()`, dans `app/plateforme.js`, ont la même forme. La simulation sert aux tests, avec `?simulation`.
 
 L'objet renvoyé a une méthode `use(nom)`, asynchrone, qui donne `db`, `room`, `assets` ou `sample`, ou `null` si le service n'existe pas.
 
@@ -85,8 +84,6 @@ room.onPeers(f, perdu)       // f({ peers: [{ presence }] }), tout de suite puis
 - `emit` rejette si la connexion est coupée. Ne pas mettre les commandes en attente : un buzzer en retard n'a pas de sens.
 - Commandes existantes, dans le champ `t` : `son`, `confettis`, `chrono`, `stopchrono`, `audio`, `stopaudio`, `video`, `pub`, `pubfin`, `pubpause`. Le serveur les relaie sans les interpréter.
 
-Un WebSocket unique pour `db` et `room` est le plus simple. Le proxy devant le serveur doit laisser passer les WebSockets.
-
 ### `assets` : images et vidéos envoyées
 
 ```js
@@ -95,33 +92,23 @@ assets.upload(blob)   // Promise<{ id }>
 
 - Images (JPEG, PNG, WebP, GIF) et vidéos (MP4, WebM), 32 Mo maximum. La page réduit déjà les images.
 - Échec : rejeter avec `code: "quota_or_state"` (plus de place) ou `code: "unsupported_type"` et un `message` lisible.
-- La page lit ensuite le fichier à l'adresse donnée par `urlMedia(m)`. Adapter cette fonction, par exemple `"media/" + m.id`, **en gardant la première branche `m.src`**, qui sert les images de la banque.
+- La page lit ensuite le fichier à l'adresse donnée par `urlMedia(m)` : `medias/<id>`, ou `m.src` pour les images de la banque.
 - Répondre aux requêtes `Range` (`206 Partial Content`), indispensable pour les vidéos sur iPhone et pour avancer dans un fichier.
 - Vérifier le type réel du fichier, choisir l'identifiant côté serveur, et envoyer `X-Content-Type-Options: nosniff`. Refuser le SVG ou le servir avec `Content-Security-Policy: sandbox`.
 
 ### MP3 du blind test
 
-Aujourd'hui `garderAudio` et `lireAudio` les gardent dans le navigateur (IndexedDB), donc sur un seul appareil. Les remplacer :
-
-- `garderAudio(fichier)` envoie le fichier au serveur et renvoie `{ id, nom }`. Prévoir 30 Mo. Formats : MP3, M4A, WAV, OGG, AAC, FLAC.
+- `garderAudio(fichier)` envoie le fichier au serveur et renvoie `{ id, nom }`, 30 Mo maximum. Formats : MP3, M4A, WAV, OGG, AAC, FLAC.
 - `lireAudio(id)` renvoie une `Promise<Blob>`, ou `undefined` si le fichier n'existe pas.
-- Supprimer ensuite le texte « Le fichier reste dans ce navigateur… » dans `studio.js`, fonction `musique`.
 
 ### `sample` : questions écrites par une IA (facultatif)
 
 `sample.json(prompt, { signal })` renvoie la réponse déjà lue comme du JSON. Si `use("sample")` donne `null`, le bouton « Demander à Claude » disparaît et tout le reste marche. S'il est ajouté, la clé d'API reste côté serveur.
 
-### Réglages à changer dans `plateforme.js`
-
-- `services.local` vaut `!window.claude`. Il doit devenir `false` avec le vrai serveur, sinon `urlMedia` cherche les images dans le navigateur.
-- `youtubePossible` et `rechercheImages` valent déjà `true` hors de Claude : rien à faire.
-- Le QR code utilise déjà l'adresse de la page.
-- Dans `main.js`, le texte `absent` parle du compte Claude : le remplacer.
-
 ## 3. Accès et sauvegarde
 
-- Protéger **tout** : pages, WebSocket, fichiers envoyés. Un mot de passe commun, dans une variable d'environnement, avec un cookie `HttpOnly`, `Secure`, `SameSite=Lax` valable un an. Taper sur une TV est pénible : une seule fois doit suffire. Si l'application hôte a déjà une connexion, l'utiliser.
-- Vérifier l'en-tête `Origin` à l'ouverture du WebSocket et limiter les essais de mot de passe.
+- Protéger **tout** : pages, flux, fichiers envoyés. Un mot de passe commun, avec un cookie `HttpOnly`, `Secure`, `SameSite=Lax` valable un an. Taper sur une TV est pénible : une seule fois doit suffire.
+- Vérifier l'en-tête `Origin` de chaque écriture et limiter les essais de mot de passe.
 - Ajouter `X-Robots-Tag: noindex`. Des panels de la banque n'ont pas de licence déclarée : le site et le dépôt doivent rester privés (sources dans le README).
 - Garder la base et les fichiers envoyés dans un volume **qui survit aux mises à jour**, et le sauvegarder.
 - Les soirées déjà créées dans la version Claude ne sont pas dans ce dépôt : la base démarre vide.
@@ -142,7 +129,7 @@ Si la TV est trop ancienne, le plus sûr est d'ouvrir `#tv` dans Chrome sur un o
 
 Il faut cliquer une fois sur l'écran TV au début de la soirée : les navigateurs interdisent le son avant un premier clic. Le bouton est déjà là.
 
-## 5. Vérifier avant de livrer
+## 5. À vérifier sur de vrais appareils
 
 Avec deux appareils différents, pas deux onglets :
 
@@ -157,7 +144,7 @@ Avec deux appareils différents, pas deux onglets :
 - [ ] Redémarrer le serveur en pleine partie : l'étape et les scores sont intacts.
 - [ ] Sans mot de passe, ni la page ni un fichier envoyé ne s'ouvrent.
 
-`npm test` vérifie les règles et les trois interfaces en simulation (Node 22, Playwright et Chromium). Il ne teste pas le serveur.
+`npm test` vérifie les règles et les trois interfaces en simulation (Node 24, Playwright et Chromium), puis le vrai serveur avec trois navigateurs séparés (`test/serveur.mjs`).
 
 ## Prévu plus tard, à ne pas développer
 

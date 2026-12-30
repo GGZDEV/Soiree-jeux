@@ -1,9 +1,11 @@
 // Tout ce qui dépend de l'hébergement passe par ici. Pour changer de serveur, seul ce fichier change.
 import { uid } from "./jeux.js";
+// Sans serveur : `?simulation` garde tout dans ce navigateur (développement et tests).
+const simule = !window.claude && new URLSearchParams(location.search).has("simulation");
 const abonnes = { soirees: [], live: [], tv: [], cmd: [], etat: [], pret: [] };
 const dire = (sujet, v) => abonnes[sujet].forEach((f) => f(v));
 export const sur = (sujet, f) => { abonnes[sujet].push(f); return () => { abonnes[sujet] = abonnes[sujet].filter((x) => x !== f); }; };
-export const services = { db: null, room: null, assets: null, sample: null, local: !window.claude };
+export const services = { db: null, room: null, assets: null, sample: null, local: simule };
 
 // --- Écriture : une seule à la fois par document, la dernière version gagne ---
 const files = new Map();
@@ -51,7 +53,7 @@ export const presence = (p) => services.room?.presence(p).catch(() => {});
 
 // --- Médias ---
 /** `src` : image livrée avec le site ; sinon un fichier envoyé par la personne. */
-export const urlMedia = (m) => (m.src ? m.src : services.local ? localStorage["media-" + m.id] : "/_blob/" + m.id);
+export const urlMedia = (m) => (m.src ? m.src : services.local ? localStorage["media-" + m.id] : (window.claude ? "/_blob/" : "medias/") + m.id);
 // Dans Claude, les images de la banque sont regroupées en lots (outils/lots.py) ; ailleurs, ce sont de simples fichiers.
 let sommaire;
 const lots = new Map();
@@ -118,7 +120,8 @@ async function reduire(fichier) {
   return new Promise((ok, ko) => c.toBlob((b) => b ? ok(b) : ko(new Error("Image illisible.")), png ? "image/png" : "image/jpeg", 0.85));
 }
 
-// --- Morceaux : gardés dans ce navigateur, l'hébergement actuel n'accepte pas l'audio ---
+// --- Morceaux : sur le serveur ; en simulation et dans Claude, dans ce navigateur ---
+const audioIci = simule || !!window.claude;
 function coffre(mode, action) {
   return new Promise((ok, ko) => {
     const o = indexedDB.open("soiree-audio", 1);
@@ -129,11 +132,23 @@ function coffre(mode, action) {
 }
 export async function garderAudio(fichier) {
   if (!fichier.type.startsWith("audio/") && !/\.(mp3|m4a|wav|ogg|aac|flac)$/i.test(fichier.name)) throw new Error("Choisis un fichier audio, par exemple un MP3.");
+  if (!audioIci) {
+    if (fichier.size > 30 * 1024 * 1024) throw new Error("Fichier trop lourd : 30 Mo maximum.");
+    if (!services.assets) throw new Error("L'envoi de fichiers n'est pas disponible ici.");
+    try { return { id: (await services.assets.upload(fichier)).id, nom: fichier.name }; }
+    catch (e) { throw new Error(e.code ? e.message : "L'envoi a échoué. Réessaie."); }
+  }
   const id = uid();
   await coffre("readwrite", (s) => s.put(new Blob([fichier], { type: fichier.type || "audio/mpeg" }), id));
   return { id, nom: fichier.name };
 }
-export const lireAudio = (id) => coffre("readonly", (s) => s.get(id));
+export async function lireAudio(id) {
+  if (audioIci) return coffre("readonly", (s) => s.get(id));
+  const r = await fetch("medias/" + encodeURIComponent(id));
+  if (r.status === 404) return undefined;
+  if (!r.ok) throw new Error("Le morceau n'a pas pu être chargé.");
+  return r.blob();
+}
 
 // --- Génération ---
 export async function generer(prompt, signal) {
@@ -147,7 +162,7 @@ export async function generer(prompt, signal) {
 
 // --- Démarrage ---
 export async function demarrer() {
-  const claude = window.claude ?? simulation();
+  const claude = window.claude ?? (simule ? simulation() : serveur());
   const prendre = (nom) => Promise.resolve(claude.use(nom)).catch(() => null);
   prendre("assets").then((a) => { services.assets = a; dire("pret"); });
   prendre("sample").then((s) => { services.sample = s; dire("pret"); });
@@ -166,7 +181,89 @@ export async function demarrer() {
   db.doc("live/etat").onSnapshot((s) => dire("live", s.exists ? s.data().soireeId : null), () => dire("etat", "coupe"));
 }
 
-// Hors artefact (développement) : stockage dans ce navigateur, liaison entre onglets.
+// Le serveur du site (serveur/serveur.mjs) : un flux d'événements pour recevoir, des requêtes pour envoyer.
+function serveur() {
+  const page = uid() + uid(), docs = new Map(), veilleurs = new Set(), cmds = [], ecoutes = []; // docs : chemin → { v, valeur }
+  let source, relie = false, charge = false, vu = 0, attente, pairs = { peers: [] }, moi = null, perdu = false, envoi = Promise.resolve();
+  const appel = async (chemin, options, delai = 30000) => {
+    const r = await fetch("api/" + chemin, { ...options, signal: AbortSignal.timeout(delai) });
+    const x = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(x.message ?? "Le serveur ne répond pas."), { code: x.code });
+    return x;
+  };
+  const bouge = (c) => { if (charge) [...veilleurs].filter((w) => w.touche(c)).forEach((w) => w.dire()); };
+  const poser = (c, v, valeur) => { if (v >= (docs.get(c)?.v ?? 0)) docs.set(c, { v, valeur }); };
+  const direPairs = () => ecoutes.forEach((f) => f.f(pairs));
+  const annoncer = () => appel("presence?page=" + page, { method: "POST", body: JSON.stringify(moi) }, 10000);
+  function couper() {
+    source?.close(); source = null;
+    if (relie) { relie = false; pairs = { peers: [] }; direPairs(); }
+  }
+  function ouvrir() {
+    couper(); clearTimeout(attente); if (perdu) return;
+    vu = Date.now();
+    const s = source = new EventSource("api/flux?page=" + page);
+    const recevoir = (type, f) => s.addEventListener(type, (e) => { if (s !== source) return; vu = Date.now(); f(JSON.parse(e.data)); });
+    recevoir("etat", (e) => {
+      const recus = new Set(e.docs.map((d) => d.chemin)), touches = new Set([...docs.keys(), ...recus]);
+      for (const [c, d] of docs) if (!recus.has(c) && d.v <= e.v) docs.set(c, { v: e.v, valeur: undefined });
+      e.docs.forEach((d) => poser(d.chemin, d.v, d.valeur));
+      const premier = !charge; relie = charge = true;
+      if (premier) veilleurs.forEach((w) => w.dire());
+      else [...veilleurs].filter((w) => [...touches].some(w.touche)).forEach((w) => w.dire());
+      if (moi) annoncer().catch(() => {});
+      reessayer();
+    });
+    recevoir("doc", (d) => { poser(d.chemin, d.v, d.valeur); bouge(d.chemin); });
+    recevoir("cmd", (data) => cmds.forEach((f) => f({ data, sameTab: false })));
+    recevoir("pairs", (p) => { pairs = p; direPairs(); });
+    recevoir("battement", () => {});
+    s.onerror = async () => {
+      if (s !== source) return;
+      couper();
+      const r = await fetch("api/session", { signal: AbortSignal.timeout(10000) }).catch(() => null);
+      if (source) return; // déjà rouvert entre-temps
+      if (r?.status === 401) { perdu = true; veilleurs.forEach((w) => w.erreur?.(new Error("connexion expirée"))); ecoutes.forEach((f) => f.perdu?.()); return; }
+      clearTimeout(attente); attente = setTimeout(ouvrir, 2000);
+    };
+  }
+  // Un téléphone qui sort de veille garde parfois une connexion morte : le silence du serveur la trahit.
+  const verifier = () => { if (source && Date.now() - vu > 45000) ouvrir(); };
+  setInterval(verifier, 5000);
+  setInterval(() => { if (relie && moi) annoncer().catch(() => {}); }, 25000);
+  addEventListener("online", ouvrir);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - vu > 25000) ouvrir(); });
+  addEventListener("pagehide", couper);
+  addEventListener("pageshow", (e) => { if (e.persisted) ouvrir(); });
+  ouvrir();
+
+  const copie = (c) => { const d = docs.get(c)?.valeur; return { id: c.split("/").pop(), exists: d !== undefined, data: () => structuredClone(d), metadata: { fromCache: false } }; };
+  const veiller = (touche, dire, erreur) => { const w = { touche, dire, erreur }; veilleurs.add(w); if (charge) setTimeout(() => { if (veilleurs.has(w)) dire(); }); return () => veilleurs.delete(w); };
+  // Prévenir après coup : pendant l'écriture, la page ignore les versions reçues.
+  const ecrire = async (c, options, valeur) => { const { v } = await appel("doc/" + c, options); poser(c, v, valeur); setTimeout(() => bouge(c)); };
+  const api = {
+    db: {
+      doc: (c) => ({ set: (v) => { const t = JSON.stringify(v); return ecrire(c, { method: "PUT", body: t }, JSON.parse(t)); }, delete: () => ecrire(c, { method: "DELETE" }, undefined), onSnapshot: (f, erreur) => veiller((x) => x === c, () => f(copie(c)), erreur) }),
+      collection: (c) => ({ onSnapshot: (f, erreur) => veiller((x) => x.startsWith(c + "/"), () => f({ metadata: { fromCache: false }, docs: [...docs.keys()].filter((k) => k.startsWith(c + "/")).map(copie).filter((d) => d.exists) }), erreur) }),
+    },
+    room: {
+      on: (_, f) => cmds.push(f),
+      // L'une après l'autre pour garder l'ordre ; trop tard, une commande est abandonnée plutôt que jouée en retard.
+      emit: (_, cmd) => {
+        const limite = Date.now() + 3000;
+        const suite = envoi.then(() => { if (!relie || Date.now() > limite) throw new Error("pas de liaison"); return appel("commande?page=" + page, { method: "POST", body: JSON.stringify(cmd) }, 5000); });
+        envoi = suite.catch(() => {});
+        return suite;
+      },
+      presence: async (p) => { moi = { ...moi, ...p }; if (relie) await annoncer(); },
+      onPeers: (f, perdu) => { ecoutes.push({ f, perdu }); setTimeout(() => f(pairs)); },
+    },
+    assets: { upload: (b) => appel("medias", { method: "POST", body: b }, 600000) },
+  };
+  return { use: async (nom) => api[nom] ?? null };
+}
+
+// Simulation (développement et tests) : stockage dans ce navigateur, liaison entre onglets.
 function simulation() {
   const canal = new BroadcastChannel("soiree"), moi = uid(), pairs = { [moi]: {} };
   const lire = (c) => { const v = localStorage["doc-" + c]; return v ? JSON.parse(v) : undefined; };

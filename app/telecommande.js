@@ -116,7 +116,7 @@ export function creerTelecommande(el, etat) {
     blind(s, { item }) {
       const d = partie.saisies[item.id] ?? {};
       const basculer = (id, k) => { const m = (donnees(item)[id] ??= {}); m[k] = !m[k]; sauver(); };
-      const textes = { chargement: "Chargement du morceau…", lecture: "Le morceau passe sur la TV.", absent: "Ce morceau n'est pas sur l'appareil de la TV. Ouvre l'écran TV dans le navigateur où tu l'as ajouté.", bloque: "Le son est bloqué : clique une fois sur l'écran TV.", illisible: "Ce fichier est illisible.", depasse: "Le début dépasse la fin du morceau." };
+      const textes = { chargement: "Chargement du morceau…", lecture: "Le morceau passe sur la TV.", absent: "Ce morceau est introuvable. Ajoute-le de nouveau dans la soirée.", bloque: "Le son est bloqué : clique une fois sur l'écran TV.", illisible: "Ce fichier est illisible.", depasse: "Le début dépasse la fin du morceau." };
       const lien = /^https:\/\//.test(item.lien) ? item.lien : null;
       mettre(saisie, h("h2", null, "Musique"),
         item.audio && [h("div.ligne", null, h("button.primaire", { disabled: !tv, onclick: () => commander({ t: "audio", id: item.audio.id, debut: item.debut, duree: item.duree }) }, "Lancer l'extrait"), h("button", { disabled: !tv, onclick: () => commander({ t: "audio", id: item.audio.id, debut: item.debut, duree: 600 }) }, "Sans limite"), h("button", { disabled: !tv, onclick: () => commander({ t: "stopaudio" }) }, "Arrêter")), h("p", { role: "status" }, !tv ? "Ouvre l'écran TV pour lancer la musique." : textes[tv.audio] ?? (tv.son ? "Prêt." : textes.bloque))],
