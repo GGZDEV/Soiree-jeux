@@ -1,12 +1,12 @@
 // Famille en or, carte, fausse réponse et blind test, de la création à la révélation.
-import { assert, page, photo, texte, debord, finir } from "./commun.mjs";
+import { assert, poserExemple, page, photo, texte, debord, finir } from "./commun.mjs";
 import { readFile } from "node:fs/promises";
 const pc = await page("", 1440, 900);
-await pc.click("text=La totale"); await texte(pc, ".pages", "La fausse réponse");
-const page1 = (t) => pc.click(`.page[aria-label*="${t}"]`);
+await poserExemple(pc); await pc.click("[aria-label^='Modifier']"); await texte(pc, ".conducteur", "La fausse réponse");
+const page1 = (t) => pc.click(`.texteq:has-text("${t}")`);
 await page1("emporte"); await pc.fill("[aria-label='Points 5']", "7"); await texte(pc, ".toile .panneau", "7"); await pc.waitForTimeout(300); await photo(pc, "ed-famille"); await pc.fill("[aria-label='Points 5']", "6");
-await page1("New York"); await pc.fill("#editeur [type=search]", "reykj"); await texte(pc, ".villes", "Reykjav"); await pc.click(".villes button"); await pc.waitForTimeout(400);
-await pc.fill("#editeur [type=search]", "new york"); await pc.click(".villes button >> nth=0"); await pc.waitForTimeout(700); await photo(pc, "ed-carte");
+await page1("Liberté"); await pc.fill(".edition [type=search]", "reykj"); await texte(pc, ".villes", "Reykjav"); await pc.click(".villes button"); await pc.waitForTimeout(400);
+await pc.fill(".edition [type=search]", "new york"); await pc.click(".villes button >> nth=0"); await pc.waitForTimeout(700); await photo(pc, "ed-carte");
 await page1("à remplacer"); await pc.fill(".champ:has-text('Titre') input >> nth=0", "La Bohème"); await pc.fill(".champ:has-text('Artiste') input >> nth=0", "Charles Aznavour");
 await pc.setInputFiles('[aria-label="Fichier audio"]', { name: "extrait.mp3", mimeType: "audio/mpeg", buffer: await readFile(new URL("../public/extrait-test.mp3", import.meta.url)) });
 await texte(pc, ".panneauoutil", "extrait.mp3"); await photo(pc, "ed-blind"); await texte(pc, ".etat", /^Enregistré$/);
@@ -18,8 +18,8 @@ const plan = tel.locator("[aria-label='Aller à une étape']"), vers = async (t)
 const suivant = () => tel.click(".barre .primaire"), clic = (sel) => tel.click(sel), pause = () => tv.waitForTimeout(900);
 // Famille en or : camps 1 et 3 contre 2, trois erreurs, vol réussi
 await vers("emporte"); await texte(tv, ".panneau", "1"); assert(!(await tv.textContent("#ecran")).includes("serviette"));
-await clic("[aria-label='Qui a la main ?'] button >> nth=0"); await texte(tv, ".manche", "La main à Équipe rouge, Équipe verte");
-await clic(".cachees button >> nth=0"); await texte(tv, ".ouverte", "Une serviette"); await texte(tv, ".manche", "34 points");
+await clic("[aria-label='Qui a la main ?'] button >> nth=0"); await texte(tv, ".manche", "La main : Équipe rouge, Équipe verte");
+await clic(".cachees button >> nth=0"); await texte(tv, ".panneau .bonne", "Une serviette"); await texte(tv, ".manche > b", "34");
 for (let i = 0; i < 3; i++) await clic("button.danger"); await texte(tv, ".manche", "Vol possible"); await pause(); await photo(tv, "tv-famille"); await photo(tel, "tel-famille", { fullPage: true }); await debord(tel, "famille");
 await clic("text=Vol réussi"); await suivant(); await texte(tv, ".tard", "Un parasol"); await texte(tv, ".joueur", "Équipe bleue+3"); await pause(); await photo(tv, "tv-famille-fin");
 // Carte
@@ -39,6 +39,6 @@ await suivant(); await texte(tv, ".bonne", "La licorne"); await texte(tv, ".joue
 await vers("Morceau 1"); await texte(tv, "#ecran", "Écoute"); assert(!(await tv.textContent("#ecran")).includes("Bohème"));
 await clic("text=Lancer l'extrait"); await texte(tel, "#telecommande", "Le morceau passe sur la TV"); await pause(); await photo(tv, "tv-blind");
 await clic("[aria-label='Titre trouvé par Équipe verte']"); await clic("[aria-label='Artiste trouvé par Équipe rouge']"); await photo(tel, "tel-blind", { fullPage: true });
-await suivant(); await texte(tv, ".reponse", "La Bohème"); await texte(tv, ".sous", "Charles Aznavour"); await pause(); await photo(tv, "tv-blind-fin");
+await suivant(); await texte(tv, ".reponse", "La Bohème"); await texte(tv, ".regle", "Charles Aznavour"); await pause(); await photo(tv, "tv-blind-fin");
 await suivant(); await texte(tv, "#ecran", "Les scores"); await tel.waitForFunction(() => !document.querySelector(".secret"));
 await finir("quatre nouveaux jeux");

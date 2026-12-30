@@ -3,6 +3,7 @@ import * as P from "./plateforme.js";
 import { creerTv } from "./tv.js";
 import { etapes, position, nouvellePartie, classement, reponseTexte, vueTv, nombre, pointsItem, nouveauJoueur, camps, propositions, distance, ecrireKm, typo } from "./jeux.js";
 import { creerCarte, creerRecherche } from "./carte.js";
+import { couleurDe } from "./styles.js";
 
 export function creerTelecommande(el, etat) {
   let partie = null, id = null, tv = null, quitter = () => {}, signature = "", choixForce = false, aConfirmer = "", carte = null, pointe = null;
@@ -145,6 +146,7 @@ export function creerTelecommande(el, etat) {
       e.type === "question" && e.item.note && h("p.fil", null, e.item.note),
       e.item?.media?.genre === "video" && e.type === "question" && h("div.ligne", null, h("button", { disabled: !tv, onclick: () => commander({ t: "video" }) }, "Lecture / pause"), h("button", { disabled: !tv, onclick: () => commander({ t: "video", debut: true }) }, "Depuis le début")),
       e.type === "question" && e.jeu.type !== "libre" && h("div.ligne", null, h("button", { disabled: !tv, onclick: () => commander({ t: "chrono", s: e.jeu.chrono || 30 }) }, `Chrono ${e.jeu.chrono || 30} s`), h("button", { disabled: !tv, onclick: () => commander({ t: "stopchrono" }) }, "Arrêter le chrono")));
+    el.style.setProperty("--c", couleurDe(e.jeu?.type));
     dessinerSaisie(s, e);
 
     const gagnes = e.item && e.jeu.type !== "libre" ? pointsItem(e.jeu, e.item, partie.saisies[e.item.id]) : {};

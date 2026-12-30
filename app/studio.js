@@ -1,18 +1,18 @@
 import { h, mettre, pluriel } from "./dom.js";
 import * as P from "./plateforme.js";
 import * as J from "./jeux.js";
+import * as B from "./banque.js";
 import { creerTv } from "./tv.js";
 import { creerCarte, creerRecherche } from "./carte.js";
 import { extrait, couperExtrait } from "./sons.js";
 import { glissable, triable } from "./glisser.js";
 import { icone } from "./icones.js";
-import { PAGES, creerPage } from "./modeles.js";
-import { COULEURS, THEMES, MOTIFS, DISPOSITIONS, STICKERS, couleurId, habillage } from "./styles.js";
+import { couleurDe } from "./styles.js";
 
-export const NIVEAUX = ["facile, avec des enfants", "familial", "difficile"];
 const champ = (nom, controle, aide) => h("label.champ", null, h("span", null, nom), controle, aide && h("small", null, aide));
 const bloc = (nom, ...contenu) => h("div.champ", null, h("span", null, nom), ...contenu);
-const bouton = (ic, nom, props) => h("button.outil", props, icone(ic), h("span", null, nom));
+const TYPES = ["famille", "quiz", "proche", "ordre", "carte", "fausse", "blind", "libre"];
+const nomItem = (jeu, i, k) => i.titre || i.q || i.lieu?.nom || `${J.MOTS[jeu.type] ?? "Question"} ${k + 1}`;
 
 /** Petit menu sous un bouton. `actions` : [nom, fonction, classe]. */
 export function ouvrirMenu(ancre, actions) {
@@ -29,24 +29,20 @@ export function ouvrirMenu(ancre, actions) {
 }
 
 export function creerEditeur(el, etat) {
-  let s = null, choisi = { quoi: "accueil" }, face = "question", onglet = "contenu", libre = null, portee = "page";
-  let sale = false, delai, generation = null, pile = [], futur = [], releve, vierge = J.nouvellePartie();
-  const minis = new Map();
+  let s = null, choisi = null, face = "question", onglet = "famille", outil = "", cat = "", filtre = "", combien = 40, banque = null, vues = new Set();
+  let sale = false, delai, generation = null, pile = [], futur = [], releve;
 
   // --- Structure ---
   const etatEl = h("span.etat", { role: "status" }), titre = h("input.titre", { "aria-label": "Nom de la soirée", maxLength: 60 });
   const bAnnuler = h("button.rond", { "aria-label": "Annuler", title: "Annuler (Ctrl+Z)", onclick: () => voyager(pile, futur) }, icone("annuler")), bRetablir = h("button.rond", { "aria-label": "Rétablir", title: "Rétablir", onclick: () => voyager(futur, pile) }, icone("retablir"));
-  const pages = h("nav.pages", { "aria-label": "Pages de la soirée", "data-defile": "" }), trait = h("div.trait", { hidden: true });
-  const cadre = h("div.cadretv"), toile = h("div.toile", null, cadre, h("div.guide.v"), h("div.guide.h")), faces = h("div.faces"), info = h("p.info", { role: "status" });
-  const fichier = h("input", { type: "file", accept: "image/*,video/mp4,video/webm", hidden: true, "aria-label": "Ajouter une image", onchange: () => { const f = fichier.files[0]; fichier.value = ""; if (f) poserFichier(f); } });
-  const outils = h("div.outils", { role: "toolbar", "aria-label": "Ajouter sur la page" },
-    bouton("plus", "Page", { onclick: () => ouvrirOnglet("ajouter") }), bouton("image", "Image", { onclick: () => ouvrirOnglet("image") }), bouton("texte", "Texte", { onclick: () => ajouterLibre({ genre: "texte", t: "Ton texte", taille: 7, couleur: "e" }) }),
-    bouton("sticker", "Sticker", { onclick: () => ouvrirOnglet("stickers") }), bouton("palette", "Style", { onclick: () => ouvrirOnglet("style") }), bouton("claude", "Claude", { onclick: () => ouvrirOnglet("claude") }), fichier);
-  const onglets = h("div.onglets", { role: "tablist" }), panneau = h("div.panneauoutil", { "data-defile": "" });
+  const joueurs = h("div.equipes"), conducteur = h("div.conducteur", { "data-defile": "" }), trait = h("div.trait", { hidden: true }), duree = h("span.duree");
+  const cadre = h("div.cadretv"), toile = h("div.toile", null, cadre), faces = h("div.faces"), info = h("p.info", { role: "status" });
+  const banqueEl = h("section.banque"), edition = h("section.edition", { hidden: true }), panneau = h("div.panneauoutil"), droite = h("div.droite", null, banqueEl, edition);
   mettre(el, h("div.barrehaut", null, h("a.rond", { href: "#creation", "aria-label": "Mes soirées", title: "Mes soirées" }, icone("retour")), titre, etatEl, bAnnuler, bRetablir, h("button", { onclick: () => apercevoir() }, icone("jouer"), h("span", null, "Aperçu")), h("button.primaire", { onclick: () => { enregistrer(); P.lancer(s.id); location.hash = "telecommande"; } }, "Lancer")),
-    h("div.atelier", null, pages, h("div.plateau", null, outils, toile, faces, info), h("aside.reglages", null, onglets, panneau)));
+    h("div.atelier", null, h("section.masoiree", null, h("div.entetesoiree", null, h("h2", null, "Ma soirée"), duree), joueurs, conducteur), droite), info);
   const tv = creerTv(cadre, { muet: true });
   titre.oninput = () => { s.titre = titre.value; change(); };
+  let message; function dire(t) { info.textContent = t; clearTimeout(message); if (t) message = setTimeout(() => (info.textContent = ""), 5000); }
 
   // --- Enregistrement et historique ---
   function enregistrer() { clearTimeout(delai); if (!sale) return; sale = false; s.maj = Date.now(); etat.soirees = etat.soirees.map((x) => (x.id === s.id ? structuredClone(s) : x)); P.sauverSoiree(s); }
@@ -54,211 +50,173 @@ export function creerEditeur(el, etat) {
   /** `doux` : la frappe est en cours sur la page, on ne la redessine pas. */
   function change(doux) {
     sale = true; etatEl.textContent = "Enregistrement…"; clearTimeout(delai); delai = setTimeout(enregistrer, 600);
-    clearTimeout(releve); releve = setTimeout(noter, 500);
-    dessinerPages(); if (!doux) dessinerScene(); dessinerHistorique();
+    clearTimeout(releve); releve = setTimeout(noter, 400);
+    dessinerConducteur(); if (!doux) dessinerScene(); dessinerHistorique();
   }
   const refaire = () => { change(); dessinerPanneau(); };
   function voyager(de, vers) {
     if (releve) noter();
     if (de === pile ? pile.length < 2 : !futur.length) return;
-    const j = de.pop(); vers.push(j);
-    s = JSON.parse(de === pile ? pile.at(-1) : j);
-    libre = null; sale = true; clearTimeout(delai); delai = setTimeout(enregistrer, 600); etatEl.textContent = "Enregistrement…";
-    dessinerTout();
+    const j = de.pop(); vers.push(j); s = JSON.parse(de === pile ? pile.at(-1) : j);
+    sale = true; clearTimeout(delai); delai = setTimeout(enregistrer, 600); etatEl.textContent = "Enregistrement…"; dessinerTout();
   }
   function dessinerHistorique() { bAnnuler.disabled = pile.length < 2 && !releve; bRetablir.disabled = !futur.length; }
   addEventListener("pagehide", enregistrer);
   document.addEventListener("visibilitychange", () => { if (document.hidden) enregistrer(); });
-
-  // --- Sélection ---
-  const jeuDe = () => s.jeux.find((j) => j.id === choisi.jeu), itemDe = () => jeuDe()?.items.find((i) => i.id === choisi.item);
-  const porteur = () => itemDe() ?? jeuDe() ?? s;
-  const libreDe = () => porteur().libres?.find((l) => l.id === libre);
-  function etape() { const jeu = jeuDe(), item = itemDe(); return item ? { type: face, jeu, item, n: jeu.items.indexOf(item) } : jeu ? { type: "intro", jeu } : { type: "accueil" }; }
-  function choisir(c, garder) {
-    choisi = c; libre = null; face = "question"; portee = "page";
-    if (!garder) onglet = "contenu";
-    dessinerTout();
-    pages.querySelector("[aria-current=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }
-  function ouvrirOnglet(o) { onglet = o; if (o !== "element") libre = null; dessinerScene(); dessinerPanneau(); if (matchMedia("(max-width: 900px)").matches) panneau.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
-
-  // --- Vignettes ---
-  function mini(cle, e) {
-    let m = minis.get(cle);
-    if (!m) { const d = h("div.mini"); m = { el: d, tv: creerTv(d, { muet: true }) }; minis.set(cle, m); }
-    m.tv.montrer(J.vueEtape(s, vierge, e));
-    return m.el;
-  }
-  const memeJeu = (a, b) => a.type === b.type && a.variante === b.variante;
-  /** Place une page à l'endroit visé, dans le jeu voisin s'il est du même type, sinon dans un nouveau jeu. */
-  function inserer(item, modele, cible) {
-    const neuf = () => ({ ...structuredClone(modele), id: J.uid(), items: [item] });
-    if (!cible) { const n = neuf(); s.jeux.push(n); return n; }
-    const { jeu, k } = cible, i = s.jeux.indexOf(jeu);
-    if (memeJeu(jeu, modele)) { jeu.items.splice(k, 0, item); return jeu; }
-    const avant = k <= (jeu.items.length - 1) / 2, voisin = s.jeux[avant ? i - 1 : i + 1];
-    if (voisin && memeJeu(voisin, modele)) { if (avant) voisin.items.push(item); else voisin.items.unshift(item); return voisin; }
-    const n = neuf(); s.jeux.splice(avant ? i : i + 1, 0, n); return n;
-  }
-  const vider = () => (s.jeux = s.jeux.filter((j) => j.items.length));
-  let vise = null;
-  function viser(x, y, selecteur, exclu) {
-    const boite = pages.getBoundingClientRect(), couche = getComputedStyle(pages).flexDirection === "row";
-    trait.hidden = true; vise = null;
-    if (x < boite.left - 30 || x > boite.right + 30 || y < boite.top - 30 || y > boite.bottom + 30) return;
-    let mieux = null, d = Infinity;
-    for (const p of pages.querySelectorAll(selecteur)) { if (p === exclu) continue; const b = p.getBoundingClientRect(), e = Math.hypot(Math.max(b.left - x, 0, x - b.right), Math.max(b.top - y, 0, y - b.bottom)) + (couche ? Math.abs(x - b.left - b.width / 2) : Math.abs(y - b.top - b.height / 2)) / 1e3; if (e < d) { d = e; mieux = [p, b]; } }
-    vise = { el: mieux?.[0] ?? null, avant: false };
-    if (!mieux) return;
-    const b = mieux[1]; vise.avant = couche ? x < b.left + b.width / 2 : y < b.top + b.height / 2;
-    trait.hidden = false; trait.className = "trait" + (couche ? " debout" : "");
-    Object.assign(trait.style, couche ? { left: (vise.avant ? b.left - 6 : b.right + 2) - boite.left + pages.scrollLeft + "px", top: b.top - boite.top + "px", height: b.height + "px", width: "" } : { top: (vise.avant ? b.top - 6 : b.bottom + 2) - boite.top + pages.scrollTop + "px", left: b.left - boite.left + "px", width: b.width + "px", height: "" });
-  }
-  function cibleVisee() {
-    const id = vise?.el?.dataset.item, jeu = id && s.jeux.find((j) => j.items.some((i) => i.id === id));
-    return jeu ? { jeu, k: jeu.items.findIndex((i) => i.id === id) + (vise.avant ? 0 : 1) } : null;
-  }
-  const finVisee = () => { trait.hidden = true; };
-
-  function dupliquerPage(jeu, item) { const c = { ...structuredClone(item), id: J.uid() }; jeu.items.splice(jeu.items.indexOf(item) + 1, 0, c); change(); choisir({ quoi: "item", jeu: jeu.id, item: c.id }); }
-  function supprimerPage(jeu, item) {
-    const liste = s.jeux.flatMap((j) => j.items.map((i) => ({ j, i }))), n = liste.findIndex((x) => x.i === item);
-    jeu.items = jeu.items.filter((i) => i !== item); vider(); change();
-    const v = liste[n + 1] ?? liste[n - 1]; choisir(v ? { quoi: "item", jeu: v.j.id, item: v.i.id } : { quoi: "accueil" }); dire("Page supprimée. Tu peux annuler.");
-  }
-  function supprimerJeu(jeu) { s.jeux = s.jeux.filter((j) => j !== jeu); change(); choisir({ quoi: "accueil" }); dire("Jeu supprimé. Tu peux annuler."); }
-  function decaler(liste, x, d) { const i = liste.indexOf(x), j = i + d; if (j < 0 || j >= liste.length) return; [liste[i], liste[j]] = [liste[j], liste[i]]; refaire(); }
-  function ajouterVide(jeu) { const modele = jeu.items.at(-1), i = J.nouvelElement(jeu.type, jeu.type === "quiz" && modele ? { mode: modele.mode, choix: modele.mode === "qcm" ? (modele.choix.join() === "Vrai,Faux" ? ["Vrai", "Faux"] : modele.choix.map(() => "")) : undefined } : {}); jeu.items.push(i); change(); choisir({ quoi: "item", jeu: jeu.id, item: i.id }); }
-
-  function dessinerPages() {
-    const actif = document.activeElement?.closest?.(".pages .page")?.dataset.cle, haut = pages.scrollTop, gauche = pages.scrollLeft;
-    const page = (cle, nom, e, c, props, ...plus) => {
-      const p = h("div.page", { role: "button", tabIndex: 0, "aria-label": nom, "data-cle": cle, "aria-current": String(choisi.quoi === c.quoi && choisi.jeu === c.jeu && choisi.item === c.item), ...props,
-        onclick: (ev) => { if (!ev.target.closest("button")) choisir(c); },
-        onkeydown: (ev) => { if (ev.target !== p) return; if (["Enter", " "].includes(ev.key)) { ev.preventDefault(); choisir(c); } const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[ev.key]; if (d) { ev.preventDefault(); const t = [...pages.querySelectorAll(".page")]; t[t.indexOf(p) + d]?.focus(); } if (ev.key === "Delete" && e.item) supprimerPage(e.jeu, e.item); } }, mini(cle, e), ...plus);
-      return p;
-    };
-    let n = 0;
-    mettre(pages, trait, page("accueil", "Accueil", { type: "accueil" }, { quoi: "accueil" }),
-      s.jeux.map((jeu) => {
-        const poignee = h("button.titrejeu", { "aria-current": String(choisi.quoi === "jeu" && choisi.jeu === jeu.id), title: "Glisse pour déplacer le jeu", onclick: () => choisir({ quoi: "jeu", jeu: jeu.id }) }, h("i", { style: { background: COULEURS[couleurId(s, "intro", jeu)]?.f } }), h("span", null, jeu.titre || J.TYPES[jeu.type].nom));
-        const section = h("section.jeu", { "data-jeu": jeu.id }, h("div.enjeu", null, poignee, h("button.mini-menu", { "aria-label": "Actions pour " + jeu.titre, onclick: (ev) => ouvrirMenu(ev.currentTarget, [["Ajouter une page", () => ajouterVide(jeu)], ["Monter le jeu", () => decaler(s.jeux, jeu, -1)], ["Descendre le jeu", () => decaler(s.jeux, jeu, 1)], ["Supprimer le jeu", () => supprimerJeu(jeu), "danger"]]) }, icone("points"))),
-          jeu.items.map((item, k) => {
-            const souci = J.manque(jeu, item), nom = item.titre || item.lieu?.nom || item.q || (J.MOTS[jeu.type] ?? "Question") + " " + (k + 1);
-            const p = page(item.id, nom, { type: "question", jeu, item, n: k }, { quoi: "item", jeu: jeu.id, item: item.id }, { "data-item": item.id }, h("span.num", null, String(++n)), (souci || item.averifier) && h("span.souci", { title: souci || "À vérifier" }, souci ? "!" : "?"),
-              h("button.mini-menu", { "aria-label": "Actions pour " + nom, "data-sans-glisser": "", onclick: (ev) => ouvrirMenu(ev.currentTarget, [["Dupliquer", () => dupliquerPage(jeu, item)], ["Monter", () => decaler(jeu.items, item, -1)], ["Descendre", () => decaler(jeu.items, item, 1)], ["Supprimer", () => supprimerPage(jeu, item), "danger"]]) }, icone("points")));
-            glissable(p, { fantome: () => p.querySelector(".mini").cloneNode(true), debut: () => p.classList.add("enlair"), bouge: (x, y) => viser(x, y, ".page[data-item]", p), fin: (x, y, annule) => {
-              p.classList.remove("enlair"); const c = !annule && cibleVisee(); finVisee(); if (!c) return;
-              const de = jeu.items.indexOf(item); jeu.items.splice(de, 1); if (c.jeu === jeu && de < c.k) c.k--;
-              const j = inserer(item, { ...jeu, items: [] }, c); vider(); change(); choisir({ quoi: "item", jeu: j.id, item: item.id });
-            } });
-            return p;
-          }), h("button.plus", { "aria-label": "Ajouter une page à " + jeu.titre, title: "Ajouter une page à ce jeu", onclick: () => ajouterVide(jeu) }, icone("plus")));
-        glissable(poignee, { fantome: () => poignee.cloneNode(true), debut: () => section.classList.add("enlair"), bouge: (x, y) => viser(x, y, "section.jeu", section), fin: (x, y, annule) => {
-          section.classList.remove("enlair"); const v = vise; finVisee(); if (annule || !v?.el) return;
-          const autre = s.jeux.find((j) => j.id === v.el.dataset.jeu); s.jeux = s.jeux.filter((j) => j !== jeu); s.jeux.splice(s.jeux.indexOf(autre) + (v.avant ? 0 : 1), 0, jeu); change(); choisir({ quoi: "jeu", jeu: jeu.id });
-        } });
-        return section;
-      }), h("button.ajouterpage", { onclick: () => ouvrirOnglet("ajouter") }, icone("plus"), "Ajouter"));
-    const vivants = new Set(["accueil", ...s.jeux.flatMap((j) => j.items.map((i) => i.id))]);
-    for (const c of minis.keys()) if (!vivants.has(c)) minis.delete(c);
-    pages.scrollTop = haut; pages.scrollLeft = gauche;
-    if (actif) pages.querySelector(`[data-cle="${actif}"]`)?.focus({ preventScroll: true });
-  }
-
-  // --- La page, modifiable sur place ---
-  let message; function dire(t) { info.textContent = t; clearTimeout(message); if (t) message = setTimeout(() => (info.textContent = ""), 6000); }
-  const enNombre = (chemin) => /\.p$/.test(chemin) || (chemin === "reponse" && jeuDe()?.type === "proche");
-  const lire = (chemin) => chemin.split(".").reduce((o, k) => o?.[k], porteur());
-  function dessinerScene(force) {
-    if (force) tv.oublier();
-    tv.montrer(J.vueEdition(s, etape()));
-    const item = itemDe(), jeu = jeuDe();
-    mettre(faces, item && jeu.type !== "libre" && [["question", "Question"], ["reponse", "Réponse"]].map(([f, n]) => h("button", { "aria-pressed": String(face === f), onclick: () => { face = f; libre = null; dessinerScene(); if (onglet === "element") onglet = "contenu"; dessinerPanneau(); } }, n)));
-    for (const c of cadre.querySelectorAll("[data-c]:not([contenteditable])")) { c.spellcheck = false; try { c.contentEditable = "plaintext-only"; } catch { c.contentEditable = "true"; } c.setAttribute("role", "textbox"); c.setAttribute("aria-label", c.dataset.ph); }
-    for (const n of cadre.querySelectorAll(".libre:not([data-pret])")) brancherLibre(n);
-    for (const n of cadre.querySelectorAll(".libre")) { const oui = n.dataset.libre === libre; n.classList.toggle("choisi", oui); if (!oui) n.querySelector(".coin")?.remove(); else if (!n.querySelector(".coin")) poserCoin(n); }
-    const f = cadre.querySelector("figure.media:not([data-pret])");
-    if (f) {
-      f.dataset.pret = ""; f.title = "Glisse l'image à gauche ou à droite";
-      f.append(h("div.surimage", null, h("button", { onclick: () => fichierPour(item, face === "reponse" && item.mediaR ? "mediaR" : "media") }, "Changer"), h("button", { onclick: () => { item[face === "reponse" && item.mediaR ? "mediaR" : "media"] = null; refaire(); } }, "Retirer")));
-      glissable(f, { immediat: true, peut: (e) => !e.target.closest("button"), bouge: (x, y, x0) => { f.style.translate = x - x0 + "px 0"; }, fin: (x, y, annule) => { f.style.translate = ""; if (annule) return; const b = cadre.getBoundingClientRect(); item.disposition = x > b.left + b.width / 2 ? "droite" : "gauche"; refaire(); } });
-    }
-  }
-  function fichierPour(o, k) { const e = h("input", { type: "file", accept: "image/*,video/mp4,video/webm", onchange: async () => { const f = e.files[0]; if (!f) return; dire("Envoi en cours…"); try { o[k] = await P.envoyerMedia(f); dire(""); refaire(); } catch (x) { dire(x.message); } } }); e.click(); }
-  cadre.addEventListener("focusin", (ev) => { const c = ev.target.dataset?.c; if (c && enNombre(c)) { const v = lire(c); ev.target.textContent = v == null ? "" : String(v).replace(".", ","); } });
-  cadre.addEventListener("input", (ev) => {
-    const n = ev.target, c = n.dataset.c, t = n.innerText.replace(/\u00a0/g, " ").replace(/\n$/, "");
-    if (!t.trim()) n.textContent = "";
-    if (n.dataset.libre) { libreDe().t = t; return change(true); }
-    if (!c) return;
-    const p = c.split("."), k = p.pop(), o = p.reduce((o, x) => o[x], porteur());
-    o[k] = enNombre(c) ? J.nombre(t) : t.trim() ? t : "";
-    if (porteur() === s) titre.value = s.titre;
-    change(true);
-  });
-  cadre.addEventListener("keydown", (ev) => {
-    if (!ev.target.isContentEditable) return;
-    ev.stopPropagation();
-    if (ev.key === "Escape" || (ev.key === "Enter" && !ev.shiftKey && ev.target.dataset.c !== "texte" && !ev.target.dataset.libre)) { ev.preventDefault(); ev.target.blur(); }
-    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z") { ev.preventDefault(); ev.target.blur(); voyager(pile, futur); }
-  });
-  cadre.addEventListener("focusout", (ev) => { if (ev.target.isContentEditable) setTimeout(() => { if (!s || (cadre.contains(document.activeElement) && document.activeElement.isContentEditable)) return; dessinerScene(true); if (!panneau.contains(document.activeElement)) dessinerPanneau(); }); });
-  cadre.addEventListener("click", (ev) => {
-    const b = ev.target.closest("[data-bonne]"); if (b) { itemDe().bonne = +b.dataset.bonne; return refaire(); }
-    if (libre && !ev.target.closest(".libre")) { libre = null; if (onglet === "element") onglet = "contenu"; dessinerScene(); dessinerPanneau(); }
-  });
-
-  // --- Éléments libres ---
-  function ajouterLibre(l, x = 50, y = 50) { const n = { id: J.uid(), x, y, quand: "toujours", ...l }; (porteur().libres ??= []).push(n); libre = n.id; onglet = "element"; refaire(); }
-  function retirerLibre() { const o = porteur(); o.libres = o.libres.filter((l) => l.id !== libre); libre = null; onglet = "contenu"; refaire(); }
-  const guides = (v, hz) => { toile.classList.toggle("gv", v); toile.classList.toggle("gh", hz); };
-  function brancherLibre(n) {
-    n.dataset.pret = ""; let d = null;
-    const l = () => porteur().libres.find((x) => x.id === n.dataset.libre);
-    n.addEventListener("pointerdown", (ev) => { if (ev.target.closest(".coin") || n.isContentEditable) return; n.dataset.deja = libre === n.dataset.libre ? "1" : ""; if (libre !== n.dataset.libre) { libre = n.dataset.libre; onglet = "element"; dessinerScene(); dessinerPanneau(); } });
-    n.addEventListener("click", () => { if (l().genre === "texte" && n.dataset.deja && !n.isContentEditable) { n.querySelector(".coin")?.remove(); try { n.contentEditable = "plaintext-only"; } catch { n.contentEditable = "true"; } n.focus(); getSelection().selectAllChildren(n); } });
-    glissable(n, { immediat: true, peut: (e) => !n.isContentEditable && !e.target.closest(".coin"), bouge: (x, y, dx, dy) => {
-      const b = cadre.getBoundingClientRect(); d ??= { x: dx, y: dy, x0: l().x, y0: l().y };
-      let nx = d.x0 + ((x - d.x) / b.width) * 100, ny = d.y0 + ((y - d.y) / b.height) * 100;
-      const cv = Math.abs(nx - 50) < 1.2, ch = Math.abs(ny - 50) < 1.8; if (cv) nx = 50; if (ch) ny = 50; guides(cv, ch);
-      d.nx = Math.max(0, Math.min(100, nx)); d.ny = Math.max(0, Math.min(100, ny)); n.style.left = d.nx + "%"; n.style.top = d.ny + "%";
-    }, fin: (x, y, annule) => { guides(false, false); if (d && !annule) Object.assign(l(), { x: Math.round(d.nx * 10) / 10, y: Math.round(d.ny * 10) / 10 }); d = null; tv.oublier(); refaire(); } });
-  }
-  function poserCoin(n) {
-    const coin = h("span.coin", { title: "Agrandir ou réduire" }); let d = null; n.append(coin);
-    const l = libreDe(), max = l.genre === "image" ? 100 : 80;
-    glissable(coin, { immediat: true, bouge: (x, y, dx, dy) => {
-      const b = cadre.getBoundingClientRect(), cx = b.left + (l.x / 100) * b.width, cy = b.top + (l.y / 100) * b.height, r = Math.hypot(x - cx, y - cy); d ??= { r: Math.hypot(dx - cx, dy - cy), t: l.taille };
-      d.n = Math.round(Math.max(3, Math.min(max, (d.t * r) / Math.max(4, d.r))) * 10) / 10; if (l.genre === "image") n.style.width = d.n + "%"; else n.style.fontSize = d.n + "cqh";
-    }, fin: (x, y, annule) => { if (d?.n && !annule) l.taille = d.n; d = null; tv.oublier(); refaire(); } });
-  }
-
-  // --- Images déposées ou collées ---
-  const poserFichier = (f, x, y) => poserImage(() => P.envoyerMedia(f), x, y);
-  async function poserImage(obtenir, x = 50, y = 50) {
-    dire("Envoi en cours…");
-    const cible = porteur(), jeu = jeuDe(), item = itemDe();
-    try {
-      const m = await obtenir(); dire("");
-      if (item && !["blind", "famille"].includes(jeu.type) && !item.media) { item.media = m; if (cible === porteur()) onglet = "style"; return refaire(); }
-      if (m.genre === "video") return dire("Une vidéo se pose sur une question ou une page libre qui n'a pas encore d'image.");
-      if (cible === porteur()) ajouterLibre({ genre: "image", media: m, taille: 30 }, x, y);
-      else { (cible.libres ??= []).push({ id: J.uid(), genre: "image", media: m, taille: 30, x, y, quand: "toujours" }); change(); }
-    } catch (e) { dire(e.message); }
-  }
-  toile.ondragover = (ev) => { if ([...ev.dataTransfer.types].includes("Files")) { ev.preventDefault(); toile.classList.add("depot"); } };
-  toile.ondragleave = (ev) => { if (!toile.contains(ev.relatedTarget)) toile.classList.remove("depot"); };
-  toile.ondrop = (ev) => { ev.preventDefault(); toile.classList.remove("depot"); const f = ev.dataTransfer.files[0], b = cadre.getBoundingClientRect(); if (f) poserFichier(f, ((ev.clientX - b.left) / b.width) * 100, ((ev.clientY - b.top) / b.height) * 100); };
-  document.addEventListener("paste", (ev) => { if (el.hidden || !s) return; const f = [...(ev.clipboardData?.files ?? [])].find((x) => x.type.startsWith("image/")); if (f) { ev.preventDefault(); poserFichier(f); } });
   document.addEventListener("keydown", (ev) => {
     if (el.hidden || !s || document.querySelector(".plein") || ev.target.closest?.("input,textarea,select,[contenteditable]")) return;
     const z = (ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase();
     if (z === "z" && !ev.shiftKey) { ev.preventDefault(); voyager(pile, futur); } else if (z === "y" || (z === "z" && ev.shiftKey)) { ev.preventDefault(); voyager(futur, pile); }
-    if (["Delete", "Backspace"].includes(ev.key) && libre) { ev.preventDefault(); retirerLibre(); }
+    if (ev.key === "Escape" && choisi) fermerEdition();
   });
 
+  // --- Sélection ---
+  const jeuDe = () => s.jeux.find((j) => j.id === choisi?.jeu), itemDe = () => jeuDe()?.items.find((i) => i.id === choisi?.item);
+  function ouvrir(jeu, item) { choisi = { jeu: jeu.id, item: item?.id }; face = "question"; outil = ""; dessinerTout(); if (matchMedia("(max-width: 900px)").matches) droite.scrollIntoView({ behavior: "smooth", block: "start" }); }
+  function fermerEdition() { choisi = null; dessinerTout(); }
+
+  // --- Ma soirée ---
+  function dessinerJoueurs() {
+    if (joueurs.contains(document.activeElement) && document.activeElement.value) return;
+    const refocus = joueurs.contains(document.activeElement), nom = h("input", { placeholder: s.joueurs.length ? "Ajouter…" : "Ajoute les joueurs ou équipes", "aria-label": "Ajouter un joueur ou une équipe", maxLength: 30 });
+    mettre(joueurs, s.joueurs.map((j) => h("button.equipe", { style: { "--j": j.couleur }, title: "Retirer " + j.nom, "aria-label": "Retirer " + j.nom, onclick: () => { s.joueurs = s.joueurs.filter((x) => x !== j); change(); dessinerJoueurs(); } }, j.nom, icone("croix"))),
+      h("form", { onsubmit: (ev) => { ev.preventDefault(); const n = nom.value.trim(); if (!n) return; nom.value = ""; for (const x of n.split(/\s*,\s*/).filter(Boolean)) s.joueurs.push(J.nouveauJoueur(x, s.joueurs.length)); change(); dessinerJoueurs(); } }, nom));
+    if (refocus) joueurs.querySelector("input").focus();
+  }
+  const vider = () => (s.jeux = s.jeux.filter((j) => j.items.length));
+  let vise = null;
+  function viser(y, selecteur, exclu) {
+    const boite = conducteur.getBoundingClientRect(); trait.hidden = true; vise = null;
+    let d = Infinity, mieux = null;
+    for (const p of conducteur.querySelectorAll(selecteur)) { if (p === exclu) continue; const b = p.getBoundingClientRect(), e = Math.abs(y - b.top - b.height / 2); if (e < d) { d = e; mieux = [p, b]; } }
+    if (!mieux) return;
+    const [p, b] = mieux; vise = { el: p, avant: y < b.top + b.height / 2 }; trait.hidden = false; trait.style.top = (vise.avant ? b.top - 3 : b.bottom - 1) - boite.top + conducteur.scrollTop + "px";
+  }
+  function decaler(liste, x, d) { const i = liste.indexOf(x), j = i + d; if (j < 0 || j >= liste.length) return; [liste[i], liste[j]] = [liste[j], liste[i]]; change(); }
+  function retirer(jeu, item) { jeu.items = jeu.items.filter((i) => i !== item); vider(); if (choisi?.item === item.id) choisi = null; change(); dessinerTout(); dire("Question retirée. Tu peux annuler."); }
+  function dessinerConducteur() {
+    const haut = conducteur.scrollTop, m = B.minutes(s);
+    duree.textContent = s.jeux.length ? "environ " + (m < 60 ? m + " min" : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`) : "";
+    mettre(conducteur, trait, !s.jeux.length && h("p.vide", null, "Clique sur une question de la banque : elle se range ici, dans le bon jeu."), s.jeux.map((jeu) => {
+      const tete = h("div.titrejeu", null, h("button.nomjeu", { title: "Glisse pour déplacer le jeu", "aria-current": String(choisi?.jeu === jeu.id && !choisi.item), onclick: () => ouvrir(jeu) }, h("span", null, jeu.titre || J.TYPES[jeu.type].nom), h("b", null, String(jeu.items.length))),
+        h("button.rond", { "aria-label": "Actions pour " + jeu.titre, onclick: (ev) => ouvrirMenu(ev.currentTarget, [["Titre, points et chrono", () => ouvrir(jeu)], ["Monter", () => decaler(s.jeux, jeu, -1)], ["Descendre", () => decaler(s.jeux, jeu, 1)], ["Retirer ce jeu", () => { s.jeux = s.jeux.filter((j) => j !== jeu); choisi = null; change(); dessinerTout(); dire("Jeu retiré. Tu peux annuler."); }, "danger"]]) }, icone("points")));
+      const section = h("section.jeu", { "data-jeu": jeu.id, style: { "--c": couleurDe(jeu.type) } }, tete, h("ol", null, jeu.items.map((item, k) => {
+        const souci = J.manque(jeu, item), nom = nomItem(jeu, item, k);
+        const li = h("li.ligneq", { "data-item": item.id, "aria-current": String(choisi?.item === item.id) }, h("button.texteq", { onclick: () => ouvrir(jeu, item), onkeydown: (ev) => { if (ev.altKey && ["ArrowUp", "ArrowDown"].includes(ev.key)) { ev.preventDefault(); decaler(jeu.items, item, ev.key === "ArrowUp" ? -1 : 1); conducteur.querySelector(`[data-item="${item.id}"] .texteq`)?.focus(); } } }, h("span", null, nom), (souci || item.averifier) && h("small", null, souci || "À vérifier")), h("button.rond", { "aria-label": "Retirer " + nom, "data-sans-glisser": "", onclick: () => retirer(jeu, item) }, icone("croix")));
+        glissable(li, { fantome: () => li.cloneNode(true), debut: () => li.classList.add("enlair"), bouge: (x, y) => viser(y, `[data-jeu="${jeu.id}"] .ligneq`, li), fin: (x, y, annule) => { li.classList.remove("enlair"); trait.hidden = true; const v = vise; if (annule || !v) return; const l = jeu.items.filter((i) => i !== item), n = l.findIndex((i) => i.id === v.el.dataset.item); l.splice(n + (v.avant ? 0 : 1), 0, item); jeu.items = l; change(); } });
+        return li;
+      })));
+      glissable(tete.firstChild, { fantome: () => tete.cloneNode(true), debut: () => section.classList.add("enlair"), bouge: (x, y) => viser(y, "section.jeu", section), fin: (x, y, annule) => { section.classList.remove("enlair"); trait.hidden = true; const v = vise; if (annule || !v) return; const autre = s.jeux.find((j) => j.id === v.el.dataset.jeu); s.jeux = s.jeux.filter((j) => j !== jeu); s.jeux.splice(s.jeux.indexOf(autre) + (v.avant ? 0 : 1), 0, jeu); change(); } });
+      return section;
+    }));
+    conducteur.scrollTop = haut;
+  }
+
+  // --- La banque ---
+  /** Les questions écrites à la main dans les autres soirées, réutilisables d'un clic. */
+  const miennes = (type) => { const vu = new Set(); return etat.soirees.filter((x) => x.id !== s.id).flatMap((x) => x.jeux.filter((j) => j.type === type).flatMap((j) => j.items.filter((i) => !i.bq && !J.manque(j, i)).map((item, k) => ({ id: "m" + item.id, c: "Les miennes", q: nomItem(j, item, k), mienne: { jeu: j, item } })))).filter((x) => !vu.has(x.q) && vu.add(x.q)); };
+  const placees = () => new Map(s.jeux.flatMap((j) => j.items.filter((i) => i.bq).map((i) => [i.bq, { j, i }])));
+  function ajouterBanque(x) {
+    const p = placees().get(x.id);
+    if (p) { p.j.items = p.j.items.filter((i) => i !== p.i); vider(); }
+    else { const { jeu, item } = x.mienne ? { jeu: { ...structuredClone(x.mienne.jeu), items: [] }, item: { ...structuredClone(x.mienne.item), id: J.uid(), bq: x.id } } : B.convertir(onglet, x); B.ranger(s, jeu, item); }
+    change();
+  }
+  function ajouterBruts(type, bruts, plus = {}) { for (const b of bruts) { const jeu = J.nouveauJeu(type); B.ranger(s, { ...jeu, items: [] }, b.id ? b : { ...J.nouvelElement(type, b), ...plus }); } change(); dessinerBanque(); }
+  const listeEl = h("ul.questions"), compteur = h("p.compteur", { role: "status" });
+  function dessinerListe() {
+    if (!banque) return mettre(listeEl, h("li.vide", null, "Chargement de la banque…"));
+    const mots = filtre.toLowerCase().split(/\s+/).filter(Boolean), p = placees();
+    const tout = [...miennes(onglet), ...(banque[onglet] ?? [])].filter((x) => (!cat || (cat === "Vrais sondages" ? x.s === "sondage" : x.c === cat)) && mots.every((m) => (nomBanque(x) + " " + (x.mienne ? "" : B.reponseCourte(onglet, x))).toLowerCase().includes(m)));
+    compteur.textContent = pluriel(tout.length, "question");
+    mettre(listeEl, tout.slice(0, combien).map((x) => { const oui = p.has(x.id); return h("li", null, h("button.ajout", { "aria-pressed": String(oui), onclick: (ev) => { ajouterBanque(x); const n = [...listeEl.querySelectorAll(".ajout")].indexOf(ev.currentTarget); dessinerListe(); listeEl.querySelectorAll(".ajout")[n]?.focus({ preventScroll: true }); } }, h("i", null, icone(oui ? "coche" : "plus")), h("span", null, nomBanque(x), h("small", null, x.mienne ? "Écrite par toi" : B.reponseCourte(onglet, x))), vues.has(x.id) && h("em", null, "Déjà utilisée"))); }),
+      tout.length > combien && h("li", null, h("button.plus", { onclick: () => { combien += 60; dessinerListe(); } }, "Voir plus")), !tout.length && h("li.vide", null, "Rien ne correspond. Écris la tienne ou colle une liste."));
+  }
+  const nomBanque = (x) => x.titre ?? x.q + (onglet === "proche" && x.t === "poids" ? " " + J.ecrire(x.v, x.u) : "");
+  function dessinerBanque() {
+    const cats = banque && banque[onglet] ? [...new Set([...(miennes(onglet).length ? ["Les miennes"] : []), ...(onglet === "famille" ? ["Vrais sondages"] : []), ...banque[onglet].map((x) => x.c)])] : [];
+    const recherche = h("input", { type: "search", placeholder: "Chercher dans la banque", "aria-label": "Chercher dans la banque", value: filtre, oninput: (ev) => { filtre = ev.target.value; combien = 40; dessinerListe(); } });
+    banqueEl.style.setProperty("--c", couleurDe(onglet));
+    mettre(banqueEl, h("div.jeuxonglets", { role: "tablist", "aria-label": "Type de jeu" }, TYPES.map((t) => h("button", { role: "tab", "aria-selected": String(t === onglet), style: { "--c": couleurDe(t) }, onclick: () => { onglet = t; cat = ""; filtre = ""; combien = 40; outil = ""; dessinerBanque(); } }, J.TYPES[t].nom))),
+      onglet === "libre"
+        ? h("div.libres", null, h("p", null, "Une page à toi, entre deux jeux : règles, pause, photo, vidéo."), h("div.ligne", null, [["Page vide", {}], ["Les règles", { q: "Les règles", texte: "Un point par bonne réponse.\nLe présentateur a toujours raison." }], ["Pause", { q: "Pause !", texte: "On se retrouve dans dix minutes." }]].map(([n, b]) => h("button", { onclick: () => { const item = J.nouvelElement("libre", b); s.jeux.push({ ...J.nouveauJeu("libre"), titre: "Page libre", items: [item] }); change(); ouvrir(s.jeux.at(-1), item); } }, icone("plus"), n))))
+        : [h("div.actions", null, h("button.primaire", { disabled: !banque, onclick: () => { const p = placees(), l = B.tirer(banque[onglet].filter((x) => !p.has(x.id) && (!cat || x.c === cat || (cat === "Vrais sondages" && x.s === "sondage"))), 5, vues); for (const x of l) { const { jeu, item } = B.convertir(onglet, x); B.ranger(s, jeu, item); } change(); dessinerListe(); dire(pluriel(l.length, "question") + " ajoutée" + (l.length > 1 ? "s" : "") + "."); } }, icone("de"), "5 au hasard"),
+            h("button", { onclick: () => { const jeu = B.ranger(s, { ...J.nouveauJeu(onglet), items: [] }, J.nouvelElement(onglet)); change(); ouvrir(jeu, jeu.items.at(-1)); } }, icone("plus"), "Écrire la mienne"),
+            onglet !== "carte" && h("button", { "aria-expanded": String(outil === "coller"), onclick: () => { outil = outil === "coller" ? "" : "coller"; dessinerBanque(); } }, "Coller une liste"),
+            P.services.sample && h("button", { "aria-expanded": String(outil === "claude"), onclick: () => { outil = outil === "claude" ? "" : "claude"; dessinerBanque(); } }, icone("claude"), "Demander à Claude")),
+          outil === "coller" ? panColler() : outil === "claude" ? panClaude() : null,
+          recherche, h("div.puces", null, ["", ...cats].map((c) => h("button", { "aria-pressed": String(c === cat), onclick: () => { cat = c; combien = 40; dessinerBanque(); } }, c || "Tout"))), compteur, listeEl]);
+    if (onglet !== "libre") dessinerListe();
+  }
+  const EXEMPLES = { famille: "Citez un animal qui fait peur\nLe serpent 30\nL'araignée 28\nLe requin 20", quiz: "Quelle est la capitale du Canada ? Ottawa ; Toronto ; Montréal ; Vancouver", proche: "Combien de pays sont membres de l'ONU ? 193", ordre: "Du plus petit au plus grand ; Souris ; Chat ; Lion ; Éléphant", fausse: "Que veut dire karaoké ? Orchestre vide", blind: "La Bohème ; Charles Aznavour" };
+  function panColler() {
+    const zone = h("textarea", { rows: 7, placeholder: EXEMPLES[onglet], "aria-label": "Liste à coller" }), bilan = h("p", { role: "status" }, onglet === "quiz" ? "Une question par ligne, la bonne réponse en premier." : onglet === "famille" ? "Copie la page d'un site : une question, puis ses réponses avec leurs points." : "Une question par ligne."), go = h("button.primaire", { disabled: true }, "Ajouter");
+    let lus = []; zone.oninput = () => { lus = B.lireListe(onglet, zone.value); bilan.textContent = zone.value.trim() ? (lus.length ? pluriel(lus.length, "question") + " reconnue" + (lus.length > 1 ? "s" : "") + ", dont : " + (lus[0].q ?? lus[0].titre) : "Je ne reconnais pas encore de question. Regarde l'exemple.") : ""; go.disabled = !lus.length; };
+    go.onclick = () => { const n = lus.length; outil = ""; ajouterBruts(onglet, lus); dire(pluriel(n, "question") + " ajoutée" + (n > 1 ? "s" : "") + "."); };
+    return h("div.boite", null, zone, bilan, go);
+  }
+  function panClaude() {
+    const theme = h("input", { placeholder: "Thème : années 90, foot, notre famille…", "aria-label": "Thème" }), go = h("button.primaire", null, "Écrire 5 questions"), statut = h("p", { role: "status" });
+    return h("form.boite", { onsubmit: async (ev) => {
+      ev.preventDefault(); if (generation) return generation.abort();
+      generation = new AbortController(); go.textContent = "Arrêter"; statut.textContent = "Claude écrit les questions…";
+      const type = onglet, cible = s.id, modele = s.jeux.find((j) => j.type === type) ?? J.nouveauJeu(type); let fin = "";
+      try {
+        const items = J.lireElements(type, await P.generer(J.promptQuestions(modele, { theme: theme.value.trim(), combien: 5, niveau: "familial" }), generation.signal));
+        if (!items.length) throw new Error("Aucune question exploitable. Relance.");
+        if (s?.id !== cible) return; outil = ""; ajouterBruts(type, items); dire(pluriel(items.length, "question") + " ajoutée" + (items.length > 1 ? "s" : "") + ". Vérifie les réponses.");
+      } catch (e) { fin = e.message; } finally { generation = null; go.textContent = "Écrire 5 questions"; statut.textContent = fin; }
+    } }, theme, go, statut);
+  }
+
+  // --- Une question, modifiable sur place ---
+  const etape = () => { const jeu = jeuDe(), item = itemDe(); return item ? { type: face, jeu, item, n: jeu.items.indexOf(item) } : { type: "intro", jeu }; };
+  const enNombre = (chemin) => /\.p$/.test(chemin) || (chemin === "reponse" && jeuDe()?.type === "proche");
+  const porteur = () => itemDe() ?? jeuDe();
+  function dessinerScene(force) {
+    if (!jeuDe()) return;
+    if (force) tv.oublier();
+    tv.montrer(J.vueEdition(s, etape()));
+    const item = itemDe(), jeu = jeuDe();
+    mettre(faces, item && jeu.type !== "libre" && [["question", "Question"], ["reponse", "Réponse"]].map(([f, n]) => h("button", { "aria-pressed": String(face === f), onclick: () => { face = f; dessinerScene(); } }, n)));
+    for (const c of cadre.querySelectorAll("[data-c]:not([contenteditable])")) { c.spellcheck = false; try { c.contentEditable = "plaintext-only"; } catch { c.contentEditable = "true"; } c.setAttribute("role", "textbox"); c.setAttribute("aria-label", c.dataset.ph); }
+  }
+  cadre.addEventListener("focusin", (ev) => { const c = ev.target.dataset?.c; if (c && enNombre(c)) { const v = c.split(".").reduce((o, k) => o?.[k], porteur()); ev.target.textContent = v == null ? "" : String(v).replace(".", ","); } });
+  cadre.addEventListener("input", (ev) => {
+    const n = ev.target, c = n.dataset.c, t = n.innerText.replace(/\u00a0/g, " ").replace(/\n$/, ""); if (!c) return;
+    if (!t.trim()) n.textContent = "";
+    const p = c.split("."), k = p.pop(), o = p.reduce((o, x) => o[x], porteur());
+    o[k] = enNombre(c) ? J.nombre(t) : t.trim() ? t : ""; change(true);
+  });
+  cadre.addEventListener("keydown", (ev) => { if (!ev.target.isContentEditable) return; ev.stopPropagation(); if (ev.key === "Escape" || (ev.key === "Enter" && !ev.shiftKey && ev.target.dataset.c !== "texte")) { ev.preventDefault(); ev.target.blur(); } });
+  cadre.addEventListener("focusout", (ev) => { if (ev.target.isContentEditable) setTimeout(() => { if (!s || !choisi || (cadre.contains(document.activeElement) && document.activeElement.isContentEditable)) return; dessinerScene(true); if (!panneau.contains(document.activeElement)) dessinerPanneau(); }); });
+  cadre.addEventListener("click", (ev) => { const b = ev.target.closest("[data-bonne]"); if (b) { itemDe().bonne = +b.dataset.bonne; refaire(); } });
+
+  // --- Images ---
+  const fichier = h("input", { type: "file", accept: "image/*,video/mp4,video/webm", hidden: true, "aria-label": "Ajouter une image", onchange: () => { const f = fichier.files[0]; fichier.value = ""; if (f) poserFichier(f); } }); el.append(fichier);
+  const poserFichier = (f) => poserImage(() => P.envoyerMedia(f));
+  async function poserImage(obtenir) { const item = itemDe(), k = face === "reponse" ? "mediaR" : "media"; if (!item) return; dire("Envoi en cours…"); try { item[k] = await obtenir(); outil = ""; dire(""); refaire(); } catch (e) { dire(e.message); } }
+  toile.ondragover = (ev) => { if ([...ev.dataTransfer.types].includes("Files")) { ev.preventDefault(); toile.classList.add("depot"); } };
+  toile.ondragleave = (ev) => { if (!toile.contains(ev.relatedTarget)) toile.classList.remove("depot"); };
+  toile.ondrop = (ev) => { ev.preventDefault(); toile.classList.remove("depot"); if (ev.dataTransfer.files[0]) poserFichier(ev.dataTransfer.files[0]); };
+  document.addEventListener("paste", (ev) => { if (el.hidden || !s || !choisi) return; const f = [...(ev.clipboardData?.files ?? [])].find((x) => x.type.startsWith("image/")); if (f) { ev.preventDefault(); poserFichier(f); } });
+  let cherche = "", trouvees = [], recherche = null;
+  function panImage() {
+    const champR = h("input", { type: "search", placeholder: "Tour Eiffel, chaton, guitare…", "aria-label": "Chercher une image", value: cherche, oninput: () => { cherche = champR.value; lier(); } });
+    const statut = h("p", { role: "status" }), grille = h("div.trouvees"), liens = h("div.ligne");
+    const montrer = () => mettre(grille, trouvees.map((i) => h("button", { title: [i.titre, i.credit].filter(Boolean).join(" · "), "aria-label": "Ajouter l'image " + i.titre, onclick: () => poserImage(() => P.importerImage(i)) }, h("img", { src: i.url, alt: "", loading: "lazy" }))));
+    const lier = () => { const q = encodeURIComponent(cherche.trim()); mettre(liens, [["Google Images", "https://www.google.com/search?udm=2&q="], ["Wikimedia Commons", "https://commons.wikimedia.org/w/index.php?ns6=1&search="], ["Pexels", "https://www.pexels.com/fr-fr/chercher/"]].map(([n, u]) => (q ? h("a.bouton", { href: u + q, target: "_blank", rel: "noopener" }, n) : h("button", { type: "button", disabled: true }, n)))); };
+    const ici = [h("form.rang", { onsubmit: async (ev) => {
+      ev.preventDefault(); if (!cherche.trim()) return;
+      recherche?.abort(); const moi = (recherche = new AbortController()); statut.textContent = "Recherche…"; trouvees = []; montrer();
+      try { const r = await P.chercherImages(cherche.trim(), moi.signal); if (moi !== recherche) return; trouvees = r; montrer(); statut.textContent = r.length ? "Clique sur une image pour l'ajouter." : "Aucune image trouvée. Essaie d'autres mots."; }
+      catch (e) { if (moi === recherche) statut.textContent = "La recherche a échoué. Vérifie ta connexion et réessaie."; }
+    } }, champR, h("button.primaire", null, "Chercher")), statut, grille];
+    const coller = h("div.coller", { contentEditable: "true", role: "textbox", "aria-label": "Colle une image ici", oninput: () => mettre(coller), onpaste: (ev) => { if (![...ev.clipboardData.files].some((f) => f.type.startsWith("image/"))) { ev.preventDefault(); dire("Il n'y a pas d'image à coller. Utilise « Copier l'image », pas « Copier le lien »."); } } });
+    const ailleurs = [champR, liens, h("ol.etapes", null, ["Écris ce que tu cherches et ouvre un des sites.", "Sur l'image choisie, fais « Copier l'image » (clic droit, ou appui long au téléphone).", "Reviens ici et colle-la dans le cadre."].map((t) => h("li", null, t))), coller];
+    lier(); if (P.rechercheImages) montrer();
+    return [h("h2", null, "Chercher sur Internet"), P.rechercheImages ? ici : ailleurs, h("h2", null, "Depuis cet appareil"), h("button", { onclick: () => fichier.click() }, icone("image"), "Choisir un fichier")];
+  }
   function musique(item) {
     const info = h("small", { role: "status" }, "Le fichier reste dans ce navigateur : ouvre l'écran TV sur ce même ordinateur.");
     const dire = (e) => { info.textContent = { chargement: "Chargement…", lecture: "Extrait en cours.", absent: "Ce fichier est sur un autre appareil. Ajoute-le de nouveau ici pour l'écouter.", bloque: "Le navigateur bloque le son. Réessaie.", illisible: "Ce fichier est illisible.", depasse: "Le début dépasse la fin du morceau." }[e] ?? ""; };
@@ -294,20 +252,15 @@ export function creerEditeur(el, etat) {
     jeu.type === "famille" && bloc("Comptage", segments({ fixe: "Points fixes", panel: "Points du panel" }, jeu.bareme, (v) => { jeu.bareme = v; refaire(); }), h("small", null, "Les points du panel montent vite à 80 ou 100.")),
     jeu.type === "carte" && h("div.deux", null, champ("3 points (km)", numerique(jeu, "d3", { vide: 0 })), champ("2 points (km)", numerique(jeu, "d2", { vide: 0 })), champ("1 point (km)", numerique(jeu, "d1", { vide: 0 }))),
   ];
-  function panAccueil() {
-    const nom = h("input", { placeholder: "Prénom ou équipe", "aria-label": "Prénom ou nom d'équipe", maxLength: 30 });
-    return [h("h2", null, "Joueurs ou équipes"),
-      h("div.pile", null, s.joueurs.map((j) => h("div.rang", null, h("input.couleur", { type: "color", value: j.couleur, "aria-label": "Couleur de " + j.nom, oninput: (ev) => { j.couleur = ev.target.value; change(); } }), texte(j, "nom", { label: "Nom du joueur", max: 30 }), h("button.rond", { "aria-label": "Retirer " + j.nom, onclick: () => { s.joueurs = s.joueurs.filter((x) => x !== j); refaire(); } }, icone("croix"))))),
-      h("form.rang", { onsubmit: (ev) => { ev.preventDefault(); if (!nom.value.trim()) return; s.joueurs.push(J.nouveauJoueur(nom.value.trim(), s.joueurs.length)); refaire(); panneau.querySelector("form.rang input")?.focus(); } }, nom, h("button.primaire", null, "Ajouter")),
-      h("h2", null, "Pendant la partie"), coche(s, "sons", "Sons aux changements de page"), coche(s, "confettis", "Confettis à chaque réponse")];
-  }
-  function panJeu(jeu) {
-    return [h("p", null, "C'est l'écran de présentation du jeu. Clique sur son titre pour le changer."), h("h2", null, "Règles du jeu"), reglagesJeu(jeu), h("div.ligne", null, h("button.primaire", { onclick: () => ajouterVide(jeu) }, icone("plus"), "Ajouter une page"), h("button", { onclick: () => supprimerJeu(jeu) }, icone("corbeille"), "Supprimer le jeu"))];
+  function panImageItem(jeu, item) {
+    const k = face === "reponse" ? "mediaR" : "media", m = item[k];
+    return [h("div.ligne", null, h("button", { "aria-expanded": String(outil === "image"), onclick: () => { outil = outil === "image" ? "" : "image"; dessinerPanneau(); } }, icone("image"), m ? "Changer l'image" : "Ajouter une image"), m && h("button", { onclick: () => { item[k] = null; refaire(); } }, "Retirer l'image")),
+      outil === "image" && h("div.boite", null, panImage()),
+      item.media?.genre === "image" && jeu.type !== "libre" && bloc("L'image apparaît", segments({ aucun: "Normale", flou: "Floue", zoom: "Zoomée", cases: "En cases" }, item.effet, (v) => { item.effet = v; tv.oublier(); refaire(); }))];
   }
   function panItem(jeu, item) {
     const t = jeu.type, vf = item.mode === "qcm" && item.choix?.join() === "Vrai,Faux", souci = J.manque(jeu, item);
     return [
-      h("p", null, { blind: "Remplis le titre et l'artiste, puis ajoute la musique.", carte: "Écris la question dans la page, puis place le lieu sur la carte.", libre: "Clique sur un texte de la page pour l'écrire. Ajoute des images, du texte et des stickers avec la barre du haut." }[t] ?? "Clique sur un texte de la page pour l'écrire. Dépose une image dessus pour l'ajouter."),
       item.averifier && h("div.alerte", null, h("span", null, "Écrit par Claude : vérifie la réponse."), h("button", { onclick: () => { delete item.averifier; refaire(); } }, "C'est vérifié")),
       !item.averifier && souci && h("p.manque", null, souci + "."),
       t === "quiz" && [bloc("Type de réponse", segments({ qcm: "Choix", vf: "Vrai ou faux", libre: "Libre" }, item.mode === "libre" ? "libre" : vf ? "vf" : "qcm", (v) => { item.mode = v === "libre" ? "libre" : "qcm"; if (v === "vf") item.choix = ["Vrai", "Faux"]; else if (v === "qcm" && vf) item.choix = ["", "", "", ""]; item.bonne = Math.min(item.bonne, item.choix.length - 1); refaire(); })),
@@ -319,107 +272,27 @@ export function creerEditeur(el, etat) {
       t === "famille" && bloc("Réponses du panel", triable(h("div.pile", null, item.reponses.map((r, i) => h("div.rang", null, poignee("la réponse"), texte(r, "t", { label: "Réponse " + (i + 1), ph: "Réponse", max: 40 }), h("div.valeur", null, numerique(r, "p", { ph: "Points", label: "Points " + (i + 1) })), item.reponses.length > 3 && h("button.rond", { "aria-label": "Retirer la réponse " + (i + 1), onclick: () => { item.reponses.splice(i, 1); refaire(); } }, icone("croix"))))), trier(item.reponses)), item.reponses.length < 8 && h("button", { onclick: () => { item.reponses.push({ t: "", p: null }); refaire(); } }, icone("plus"), "Réponse")),
       t === "carte" && lieu(item),
       t === "blind" && [h("div.deux", null, champ("Titre", texte(item, "titre", { max: 80 })), champ("Artiste", texte(item, "artiste", { max: 80 }))), musique(item)],
-      !["blind", "famille", "libre", "carte"].includes(t) && bloc("Image de la réponse", item.mediaR ? h("div.vignette", null, item.mediaR.genre === "video" ? h("video", { src: P.urlMedia(item.mediaR), preload: "metadata" }) : h("img", { src: P.urlMedia(item.mediaR), alt: "" }), h("button", { onclick: () => { item.mediaR = null; refaire(); } }, "Retirer")) : h("button", { onclick: () => fichierPour(item, "mediaR") }, icone("image"), "Ajouter"), h("small", null, "Remplace l'image de la question à la révélation.")),
       t !== "libre" && h("details", { open: s === reglagesOuverts, ontoggle: (ev) => (reglagesOuverts = ev.target.open ? s : null) }, h("summary", null, "Points et chrono de tout le jeu"), reglagesJeu(jeu)),
     ];
   }
   let reglagesOuverts = null;
-  function panStyle() {
-    const jeu = jeuDe(), item = itemDe(), tous = () => s.jeux.flatMap((j) => [j, ...j.items]);
-    const choix = item ? { page: "Cette page", jeu: "Ce jeu", soiree: "Toute la soirée" } : { page: jeu ? "Ce jeu" : "L'accueil", soiree: "Toute la soirée" };
-    if (!(portee in choix)) portee = "page";
-    /** Applique un réglage à la portée choisie ; `null` revient au thème. */
-    const poser = (k, v) => { const c = portee === "soiree" ? [s, ...tous()] : portee === "jeu" || (jeu && !item) ? [jeu, ...jeu.items] : [item ?? s]; for (const o of c) if (v == null) delete o[k]; else o[k] = v; refaire(); };
-    const actuel = couleurId(s, etape().type, jeu, item), hab = habillage(s, etape().type, jeu, item);
-    const { f, e, x } = hab.couleurs;
-    return [
-      item?.media?.credit && h("small", null, "Image : " + item.media.credit),
-      item?.media && [bloc("Place de l'image", h("div.cartesmini", null, Object.entries(DISPOSITIONS).map(([d, n]) => h("button.dispo", { "data-d": d, "aria-label": n, title: n, "aria-pressed": String((item.disposition ?? "gauche") === d), onclick: () => { item.disposition = d; refaire(); } }, h("i"), h("b"))))),
-        item.media.genre === "image" && jeu.type !== "libre" && bloc("Apparition de l'image", segments({ aucun: "Normale", flou: "Floue", zoom: "Zoomée", cases: "En cases" }, item.effet, (v) => { item.effet = v; tv.oublier(); refaire(); }), h("small", null, "Elle se dévoile en 20 secondes."))],
-      bloc("Appliquer à", segments(choix, portee, (v) => { portee = v; dessinerPanneau(); })),
-      bloc("Couleur", h("div.couleurs", null, Object.entries(COULEURS).map(([id, c]) => h("button.goutte", { "aria-label": c.nom, title: c.nom, "aria-pressed": String(actuel === id), style: { background: c.f, color: c.e }, onclick: () => poser("couleur", id) }, "Aa"))), h("button", { onclick: () => poser("couleur", null) }, "Couleur du thème")),
-      bloc("Motif", h("div.cartesmini", null, Object.entries(MOTIFS).map(([id, n]) => h("button.motif", { "aria-pressed": String(hab.motif === id), onclick: () => poser("motif", id) }, h("div.mini.tv", { "data-motif": id, style: { "--f": f, "--e": e, "--x": x } }), n)))),
-      bloc("Thème de la soirée", h("div.cartesmini.themes", null, Object.entries(THEMES).map(([id, t]) => h("button.theme", { "aria-pressed": String((s.theme ?? "chaleureux") === id), onclick: () => { s.theme = id; for (const o of [s, ...tous()]) delete o.couleur; refaire(); } }, h("div", null, ["accueil", "quiz", "proche", "carte", "fausse", "famille"].map((k) => h("i", { style: { background: COULEURS[t[k]].f } }))), t.nom)))),
-    ];
-  }
-  function ajouterModele(p, cible) {
-    const j = creerPage(p), item = j.items[0], jeu = jeuDe(), i = itemDe();
-    const c = cible ?? (jeu ? { jeu, k: i ? jeu.items.indexOf(i) + 1 : jeu.items.length } : null);
-    const ou = inserer(item, j, c); change(); choisir({ quoi: "item", jeu: ou.id, item: item.id });
-  }
-  function panAjouter() {
-    const groupes = Map.groupBy ? Map.groupBy(PAGES, (p) => p.groupe) : PAGES.reduce((m, p) => m.set(p.groupe, [...(m.get(p.groupe) ?? []), p]), new Map());
-    return [h("p", null, "Clique sur un modèle, ou glisse-le parmi tes pages."), [...groupes].map(([g, liste]) => [h("h2", null, g), h("div.modeles", null, liste.map((p) => {
-      const j = creerPage(p), d = h("div.mini"); creerTv(d, { muet: true }).montrer(J.vueEtape({ ...s, jeux: [j] }, vierge, { type: "question", jeu: j, item: j.items[0], n: 0 }));
-      const b = h("button.modele", { onclick: () => ajouterModele(p) }, d, h("span", null, p.nom));
-      glissable(b, { fantome: () => d.cloneNode(true), bouge: (x, y) => viser(x, y, ".page[data-item]"), fin: (x, y, annule) => { const v = vise, c = cibleVisee(); finVisee(); if (!annule && v) ajouterModele(p, c ?? undefined); } });
-      return b;
-    }))])];
-  }
-  let cherche = "", trouvees = [], recherche = null;
-  function panImage() {
-    const champR = h("input", { type: "search", placeholder: "Tour Eiffel, chaton, guitare…", "aria-label": "Chercher une image", value: cherche, oninput: () => { cherche = champR.value; lier(); } });
-    const statut = h("p", { role: "status" }), grille = h("div.trouvees"), liens = h("div.ligne");
-    const montrer = () => mettre(grille, trouvees.map((i) => h("button", { title: [i.titre, i.credit].filter(Boolean).join(" · "), "aria-label": "Ajouter l'image " + i.titre, onclick: () => poserImage(() => P.importerImage(i)) }, h("img", { src: i.url, alt: "", loading: "lazy" }))));
-    const lier = () => { const q = encodeURIComponent(cherche.trim()); mettre(liens, [["Google Images", "https://www.google.com/search?udm=2&q="], ["Wikimedia Commons", "https://commons.wikimedia.org/w/index.php?ns6=1&search="], ["Pexels", "https://www.pexels.com/fr-fr/chercher/"]].map(([n, u]) => (q ? h("a.bouton", { href: u + q, target: "_blank", rel: "noopener" }, n) : h("button", { type: "button", disabled: true }, n)))); };
-    const ici = [h("form.rang", { onsubmit: async (ev) => {
-      ev.preventDefault(); if (!cherche.trim()) return;
-      recherche?.abort(); const moi = (recherche = new AbortController()); statut.textContent = "Recherche…"; trouvees = []; montrer();
-      try { const r = await P.chercherImages(cherche.trim(), moi.signal); if (moi !== recherche) return; trouvees = r; montrer(); statut.textContent = r.length ? "Clique sur une image pour l'ajouter." : "Aucune image trouvée. Essaie d'autres mots."; }
-      catch (e) { if (moi === recherche) statut.textContent = "La recherche a échoué. Vérifie ta connexion et réessaie."; }
-    } }, champR, h("button.primaire", null, "Chercher")), statut, grille];
-    const coller = h("div.coller", { contentEditable: "true", role: "textbox", "aria-label": "Colle une image ici", oninput: () => mettre(coller), onpaste: (ev) => { if (![...ev.clipboardData.files].some((f) => f.type.startsWith("image/"))) { ev.preventDefault(); dire("Il n'y a pas d'image à coller. Utilise « Copier l'image », pas « Copier le lien »."); } } });
-    const ailleurs = [champR, liens, h("ol.etapes", null, ["Écris ce que tu cherches et ouvre un des sites.", "Sur l'image choisie, fais « Copier l'image » (clic droit, ou appui long au téléphone).", "Reviens ici et colle-la dans le cadre."].map((t) => h("li", null, t))), coller];
-    lier(); if (P.rechercheImages) montrer();
-    return [h("h2", null, "Chercher sur Internet"), P.rechercheImages ? ici : ailleurs, h("h2", null, "Depuis cet appareil"), h("button", { onclick: () => fichier.click() }, icone("image"), "Choisir un fichier")];
-  }
-  function panStickers() { return [h("p", null, "Clique pour poser le sticker, puis glisse-le où tu veux."), h("div.stickers", null, STICKERS.map((t) => h("button", { "aria-label": "Sticker " + t, onclick: () => ajouterLibre({ genre: "emoji", t, taille: 24 }, 82, 24) }, t)))]; }
-  function panElement() {
-    const l = libreDe(); if (!l) return null;
-    const borne = (k, nom, min, max) => champ(nom, h("input", { type: "range", min, max, step: 1, value: l[k] ?? 0, oninput: (ev) => { l[k] = +ev.target.value; change(); } })), liste = porteur().libres;
-    return [h("h2", null, { texte: "Texte", emoji: "Sticker", image: "Image" }[l.genre]), l.genre === "texte" && [h("p", null, "Clique une seconde fois sur le texte pour l'écrire."), champ("Texte", texte(l, "t", { long: 2 })), bloc("Couleur", segments({ e: "Texte", x: "Accent", f: "Fond" }, l.couleur, (v) => { l.couleur = v; refaire(); }))],
-      borne("taille", "Taille", 3, l.genre === "image" ? 100 : 80), borne("angle", "Inclinaison", -45, 45),
-      itemDe() && jeuDe().type !== "libre" && bloc("Visible", segments({ toujours: "Toujours", question: "Question", reponse: "Réponse" }, l.quand, (v) => { l.quand = v; refaire(); })),
-      h("div.ligne", null, h("button", { onclick: () => { liste.push(liste.splice(liste.indexOf(l), 1)[0]); refaire(); } }, "Premier plan"), h("button", { onclick: () => ajouterLibre({ ...structuredClone(l), id: J.uid() }, Math.min(95, l.x + 4), Math.min(95, l.y + 5)) }, "Dupliquer"), h("button", { onclick: retirerLibre }, icone("corbeille"), "Supprimer"))];
-  }
-  function panClaude() {
-    if (!P.services.sample) return h("p", null, "La génération n'est pas disponible ici.");
-    const jeu0 = jeuDe(), type = h("select", null, Object.entries(J.TYPES).filter(([t]) => t !== "libre").map(([t, d]) => h("option", { value: t, selected: t === (jeu0?.type === "libre" ? "quiz" : jeu0?.type) }, d.nom)));
-    const theme = h("input", { placeholder: "Animaux, cuisine, années 90…" }), combien = h("select", null, [3, 5, 8, 10, 15].map((n) => h("option", { selected: n === 5 }, String(n)))), niveau = h("select", null, NIVEAUX.map((n) => h("option", { selected: n === "familial" }, n)));
-    const statut = h("p", { role: "status" }), go = h("button.primaire", null, icone("claude"), "Générer");
-    return h("form.generer", { onsubmit: async (ev) => {
-      ev.preventDefault(); if (generation) return generation.abort();
-      generation = new AbortController(); go.textContent = "Arrêter"; statut.textContent = "Claude écrit les questions…";
-      const cible = s.id, jeu = jeu0?.type === type.value ? jeu0 : J.nouveauJeu(type.value); let fin = "";
-      try {
-        const items = J.lireElements(jeu.type, await P.generer(J.promptQuestions(jeu, { theme: theme.value.trim(), combien: +combien.value, niveau: niveau.value }), generation.signal));
-        if (!items.length) throw new Error("Aucune question exploitable. Relance la génération.");
-        if (s?.id !== cible) return;
-        const vif = s.jeux.find((j) => j.id === jeu.id);
-        if (vif) vif.items = vif.items.filter((i) => i.q || i.titre || i.media || i.reponse || i.lieu?.nom).concat(items); else { jeu.items = items; s.jeux.push(jeu); }
-        change(); choisir({ quoi: "item", jeu: jeu.id, item: items[0].id });
-        dire(`${pluriel(items.length, "page")} ajoutée${items.length > 1 ? "s" : ""}. Vérifie les réponses avant de jouer.`);
-      } catch (e) { fin = e.message; }
-      finally { generation = null; mettre(go, icone("claude"), "Générer"); statut.textContent = fin; }
-    } }, h("h2", null, "Des questions par Claude"), champ("Jeu", type), champ("Thème", theme), h("div.deux", null, champ("Nombre", combien), champ("Niveau", niveau)), go, statut);
-  }
-
   function dessinerPanneau() {
-    if (onglet === "element" && !libreDe()) onglet = "contenu";
-    const jeu = jeuDe(), item = itemDe(), haut = panneau.scrollTop, meme = panneau.dataset.o === onglet + choisi.jeu + choisi.item;
-    mettre(onglets, [onglet === "element" && ["element", "Élément"], ["contenu", !jeu ? "Soirée" : "Contenu"], ["style", "Style"], ["ajouter", "Ajouter"], ["claude", "Claude"]].filter(Boolean).map(([o, n]) => h("button", { role: "tab", "aria-selected": String(onglet === o || (o === "ajouter" && ["stickers", "image"].includes(onglet))), onclick: () => ouvrirOnglet(o) }, n)));
-    mettre(panneau, [{ contenu: () => (item ? panItem(jeu, item) : jeu ? panJeu(jeu) : panAccueil()), style: panStyle, ajouter: panAjouter, stickers: panStickers, image: panImage, element: panElement, claude: panClaude }[onglet]()]);
-    panneau.dataset.o = onglet + choisi.jeu + choisi.item; panneau.scrollTop = meme ? haut : 0;
+    const jeu = jeuDe(), item = itemDe(); if (!jeu) return;
+    const liste = s.jeux.flatMap((j) => j.items.map((i) => [j, i])), n = liste.findIndex(([, i]) => i === item);
+    mettre(edition, h("div.actions", null, h("button", { onclick: fermerEdition }, icone("retour"), "Banque"), item && [h("button.rond", { "aria-label": "Question précédente", disabled: n <= 0, onclick: () => ouvrir(...liste[n - 1]) }, icone("retour")), h("button.rond.tourne", { "aria-label": "Question suivante", disabled: n >= liste.length - 1, onclick: () => ouvrir(...liste[n + 1]) }, icone("retour"))], faces), toile, panneau);
+    mettre(panneau, item ? [panItem(jeu, item), !["blind", "famille"].includes(jeu.type) && panImageItem(jeu, item)] : [champ("Titre du jeu", texte(jeu, "titre", { max: 40 })), reglagesJeu(jeu)]);
+    edition.style.setProperty("--c", couleurDe(jeu.type));
   }
   function dessinerTout() {
-    const jeu = jeuDe(); if ((choisi.jeu && !jeu) || (choisi.item && !itemDe())) choisi = { quoi: "accueil" };
+    if (choisi && (!jeuDe() || (choisi.item && !itemDe()))) choisi = null;
     if (document.activeElement !== titre) titre.value = s.titre;
-    dessinerPages(); dessinerScene(true); dessinerPanneau(); dessinerHistorique();
+    banqueEl.hidden = !!choisi; edition.hidden = !choisi;
+    dessinerJoueurs(); dessinerConducteur(); if (choisi) { dessinerPanneau(); dessinerScene(true); } else dessinerBanque(); dessinerHistorique();
   }
 
   // --- Aperçu plein écran ---
   function apercevoir() {
-    const liste = J.etapes(s), partie = J.nouvellePartie(), ecran = h("div"), pos = h("span"); let i = Math.max(0, liste.findIndex((e) => e.cle === (choisi.item ? choisi.item + (face === "reponse" ? "/r" : "/q") : choisi.jeu ?? "accueil")));
+    const liste = J.etapes(s), partie = J.nouvellePartie(), ecran = h("div"), pos = h("span"); let i = Math.max(0, liste.findIndex((e) => e.cle === (choisi?.item ? choisi.item + (face === "reponse" ? "/r" : "/q") : choisi?.jeu ?? "accueil")));
     const aller = (d) => { i = Math.max(0, Math.min(liste.length - 1, i + d)); partie.etape = liste[i].cle; partie.reveles = liste.slice(0, i + 1).filter((e) => e.type === "reponse").map((e) => e.item.id); t.montrer(J.vueTv(s, partie)); pos.textContent = `${i + 1} sur ${liste.length}`; av.disabled = !i; ap.disabled = i === liste.length - 1; };
     const av = h("button", { onclick: () => aller(-1) }, "Retour"), ap = h("button.primaire", { onclick: () => aller(1) }, "Suivant");
     const boite = h("div.plein", { role: "dialog", "aria-modal": "true", "aria-label": "Aperçu de la soirée" }, ecran, h("div.ligne", null, av, ap, pos, h("button", { onclick: () => fermer() }, icone("croix"), "Fermer"))), t = creerTv(ecran, { muet: true }), avant = document.activeElement;
@@ -434,14 +307,14 @@ export function creerEditeur(el, etat) {
       enregistrer();
       const trouve = etat.soirees.find((x) => x.id === id);
       if (!trouve) { s = null; return false; }
-      s = structuredClone(trouve); minis.clear(); pile = [JSON.stringify(s)]; futur = []; clearTimeout(releve); releve = null; libre = null; face = "question"; etatEl.textContent = "Enregistré"; dire("");
-      const j = s.jeux[0]; choisi = j ? { quoi: "item", jeu: j.id, item: j.items[0].id } : { quoi: "accueil" }; onglet = j ? "contenu" : "ajouter"; dessinerTout();
+      s = structuredClone(trouve); vues = B.dejaVues(etat.soirees, id); pile = [JSON.stringify(s)]; futur = []; clearTimeout(releve); releve = null; choisi = null; outil = ""; etatEl.textContent = "Enregistré"; dire(""); dessinerTout();
+      if (!banque) B.charger().then((b) => { banque = b; if (s && !choisi) dessinerBanque(); }, () => mettre(listeEl, h("li.vide", null, "La banque n'a pas pu être chargée. Recharge la page.")));
       return true;
     },
     fermer() { enregistrer(); s = null; },
     // Une modification faite sur un autre appareil remplace la nôtre seulement si rien n'est en cours ici.
     maj() { if (!s || sale || P.occupe("soirees/" + s.id)) return; const d = etat.soirees.find((x) => x.id === s.id); if (d && d.maj > s.maj) { s = structuredClone(d); pile = [JSON.stringify(s)]; futur = []; dessinerTout(); } },
-    services() { if (s && onglet === "claude" && !generation) dessinerPanneau(); },
+    services() { if (s && !choisi && !generation) dessinerBanque(); },
     etat(e) { if (e === "ok" && !sale) etatEl.textContent = "Enregistré"; if (e === "encours") etatEl.textContent = "Enregistrement…"; if (["erreur", "plein", "refuse"].includes(e)) etatEl.textContent = "Non enregistré"; },
   };
 }

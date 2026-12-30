@@ -45,3 +45,19 @@ assert(!/York|40\.|-74/.test(vue(carte, "question")));
 assert(!/remplacer|Artiste/.test(vue(blind, "question")));
 for (const j of s.jeux) for (const type of Object.keys(J.TYPES)) assert.equal(J.nouveauJeu(type).items.length, 1);
 console.log("OK, nouveaux jeux");
+// --- Banque ---
+import { readFileSync } from "node:fs";
+import * as B from "../app/banque.js";
+const banque = JSON.parse(readFileSync(new URL("../app/donnees/banque.json", import.meta.url))), ids = new Set();
+for (const [type, l] of Object.entries(banque)) for (const x of l) {
+  assert(!ids.has(x.id), x.id); ids.add(x.id);
+  const { jeu, item } = B.convertir(type, x), souci = J.manque(jeu, item);
+  assert(!souci || (type === "blind" && souci === "Musique à ajouter"), `${type} ${x.q} ${souci}`);
+  if (type === "quiz") assert.equal(item.choix[item.bonne], x.r[0]);
+}
+const lus = B.lireListe("famille", "Question 1 : Citez un truc\nA 40 pts\nB - 20%\nC\nCitez autre chose :\nX\nY\nZ");
+assert.deepEqual(lus.map((l) => [l.q, l.reponses.length]), [["Question 1 : Citez un truc", 3], ["Citez autre chose", 3]]);
+assert.deepEqual(B.lireListe("quiz", "Capitale du Canada ? Ottawa ; Toronto ; Montréal"), [{ mode: "qcm", q: "Capitale du Canada ?", choix: ["Ottawa", "Toronto", "Montréal"], bonne: 0 }]);
+assert.deepEqual(B.lireListe("proche", "1. Combien d'os ? 206 os"), [{ q: "Combien d'os ?", reponse: "206" }]);
+assert.equal(J.ecrire(1969), "1969");
+console.log("OK, banque de " + ids.size + " questions");

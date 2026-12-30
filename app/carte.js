@@ -30,14 +30,14 @@ export function creerCarte({ surPlace = null, noms = true } = {}) {
   }
   function dessiner() {
     if (!L || !d) return;
-    const r = Math.min(2, devicePixelRatio || 1), c = toile.getContext("2d"), st = getComputedStyle(boite), coul = (n) => st.getPropertyValue(n).trim(), u = Math.max(12, H * (surPlace ? 0.03 : 0.036));
+    const r = Math.min(2, devicePixelRatio || 1), c = toile.getContext("2d"), st = getComputedStyle(boite), coul = (n) => st.getPropertyValue(n).trim(), u = Math.max(12, H * (surPlace ? 0.03 : 0.058));
     c.setTransform(r, 0, 0, r, 0, 0); c.fillStyle = coul("--mer"); c.fillRect(0, 0, L, H);
     c.save(); c.translate(L / 2 - vue.x * vue.e, H / 2 - vue.y * vue.e); c.scale(vue.e, vue.e);
     c.fillStyle = coul("--terre"); c.lineWidth = 1 / vue.e; c.strokeStyle = coul("--cote");
     const x0 = vue.x - L / 2 / vue.e, x1 = vue.x + L / 2 / vue.e;
     for (const t of [-1, 0, 1]) if (x1 > t - 0.06 && x0 < t + 1.06) { c.save(); c.translate(t, 0); c.fill(d.trace); c.stroke(d.trace); c.restore(); }
     c.restore();
-    c.font = `400 ${u}px Rosario, sans-serif`; c.textBaseline = "middle";
+    c.font = `400 ${u}px Kanit, sans-serif`; c.textBaseline = "middle";
     const pris = [];
     const place = (x, y, l) => { const b = [x - 6, y - u * 0.8, x + l + 8, y + u * 0.8]; if (b[0] < 0 || b[2] > L || b[1] < 0 || b[3] > H || pris.some((p) => b[0] < p[2] && b[2] > p[0] && b[1] < p[3] && b[3] > p[1])) return false; pris.push(b); return true; };
     // Les repères d'abord : les noms de villes s'écartent d'eux.
@@ -45,7 +45,7 @@ export function creerCarte({ surPlace = null, noms = true } = {}) {
     if (traits && vrai) for (const p of points) if (p !== vrai) { const [a, b] = ecran(p.lat, p.lng), [x, y] = ecran(vrai.lat, vrai.lng); c.beginPath(); c.moveTo(a, b); c.lineTo(x, y); c.setLineDash([u * 0.4, u * 0.35]); c.lineWidth = u * 0.12; c.strokeStyle = p.couleur; c.stroke(); c.setLineDash([]); }
     for (const p of points) { const [x, y] = ecran(p.lat, p.lng); pris.push([x - u * 0.6, y - u * 0.6, x + u * 0.6, y + u * 0.6]); }
     // Chaque nom de joueur prend la première place libre autour de son repère.
-    c.font = `700 ${u * 1.15}px Rosario, sans-serif`;
+    c.font = `700 ${u * 1.15}px Kanit, sans-serif`;
     for (const p of points) {
       p.pos = null; if (!p.nom) continue;
       const [x, y] = ecran(p.lat, p.lng), l = c.measureText(p.nom).width;
@@ -55,9 +55,9 @@ export function creerCarte({ surPlace = null, noms = true } = {}) {
         pris.push(b); p.pos = [tx, ty]; break;
       }
     }
-    c.font = `400 ${u}px Rosario, sans-serif`;
-    if (noms) { let n = 0; for (const v of d.villes) { const [x, y] = ecran(v.lat, v.lng); if (x < 0 || y < 0 || x > L || y > H) continue; const l = c.measureText(v.nom).width; if (!place(x, y, l + 6)) continue; c.fillStyle = coul("--nomville"); c.beginPath(); c.arc(x, y, u * 0.13, 0, 7); c.fill(); c.fillText(v.nom, x + u * 0.4, y); if (++n >= (surPlace ? 22 : 12)) break; } }
-    c.font = `700 ${u * 1.15}px Rosario, sans-serif`;
+    c.font = `400 ${u}px Kanit, sans-serif`;
+    if (noms) { let n = 0; for (const v of d.villes) { const [x, y] = ecran(v.lat, v.lng); if (x < 0 || y < 0 || x > L || y > H) continue; const l = c.measureText(v.nom).width; if (!place(x, y, l + 6)) continue; c.fillStyle = coul("--nomville"); c.beginPath(); c.arc(x, y, u * 0.13, 0, 7); c.fill(); c.lineJoin = "round"; c.lineWidth = u * 0.28; c.strokeStyle = coul("--terre"); c.strokeText(v.nom, x + u * 0.4, y); c.fillText(v.nom, x + u * 0.4, y); if (++n >= (surPlace ? 22 : 12)) break; } }
+    c.font = `700 ${u * 1.15}px Kanit, sans-serif`;
     for (const p of [...points].sort((a, b) => (a.vrai ? 1 : 0) - (b.vrai ? 1 : 0))) {
       const [x, y] = ecran(p.lat, p.lng);
       c.beginPath(); c.arc(x, y, u * (p.vrai ? 0.62 : 0.48), 0, 7); c.fillStyle = p.couleur; c.fill(); c.lineWidth = u * 0.17; c.strokeStyle = "#fff"; c.stroke();

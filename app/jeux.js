@@ -1,5 +1,5 @@
 // Modèle et règles : aucune dépendance au navigateur, réutilisable tel quel côté serveur.
-import { habillage } from "./styles.js";
+const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? "s" : ""}`;
 export const uid = () => Math.random().toString(36).slice(2, 10);
 const COULEURS = ["#d13a2c", "#3569b0", "#2f7d4f", "#d9a300", "#7b4fa0", "#d8652b", "#1c8c94", "#c2528b"];
 
@@ -62,7 +62,7 @@ export function nouveauJeu(type, variante = "classique") {
   return jeu;
 }
 
-export const nouvelleSoiree = (titre = "Nouvelle soirée") => ({ id: uid(), titre, theme: "chaleureux", sons: true, confettis: false, joueurs: [], jeux: [], creee: Date.now(), maj: Date.now() });
+export const nouvelleSoiree = (titre = "Nouvelle soirée") => ({ id: uid(), titre, sons: true, confettis: false, joueurs: [], jeux: [], creee: Date.now(), maj: Date.now() });
 
 export function dupliquer(soiree) {
   const copie = structuredClone(soiree);
@@ -79,7 +79,7 @@ export function nombre(v) {
 }
 /** Espace insécable avant ? ! : ; pour ne jamais les laisser seuls à la ligne. */
 export const typo = (t) => String(t ?? "").replace(/ +([?!:;»])/g, "\u00a0$1").replace(/« +/g, "«\u00a0");
-export const ecrire = (n, unite = "") => n == null ? "?" : n.toLocaleString("fr-FR", { maximumFractionDigits: 3 }) + (unite ? "\u00a0" + unite : "");
+export const ecrire = (n, unite = "") => n == null ? "?" : n.toLocaleString("fr-FR", { maximumFractionDigits: 3, useGrouping: Math.abs(n) >= 1e4 }) + (unite ? "\u00a0" + unite : "");
 export const LETTRES = "ABCDEF";
 
 /** Mélange stable : le même élément donne toujours le même ordre sur tous les écrans. */
@@ -209,23 +209,16 @@ export function vueTv(soiree, partie) {
   if (!soiree) return { type: "attente" };
   const commun = { sons: soiree.sons, confettis: soiree.confettis };
   if (partie.ecran === "noir") return { ...commun, type: "noir" };
-  if (partie.ecran === "scores") return { ...commun, ...habillage(soiree, "scores"), type: "scores", lignes: classement(soiree, partie) };
+  if (partie.ecran === "scores") return { ...commun, type: "scores", lignes: classement(soiree, partie) };
   const liste = etapes(soiree), e = liste[position(liste, partie)];
   return vueEtape(soiree, partie, e, commun);
 }
 export function vueEtape(soiree, partie, e, commun = { sons: soiree.sons, confettis: soiree.confettis }) {
-  const porteur = e.item ?? e.jeu ?? (e.type === "accueil" ? soiree : null);
-  const vue = { ...vueBase(soiree, partie, e, commun), ...habillage(soiree, e.type, e.jeu, e.item) };
-  if (e.item?.disposition) vue.disposition = e.item.disposition;
-  const libres = e.type === "scores" || e.type === "fin" ? [] : (porteur?.libres ?? []).filter((l) => !e.item || l.quand === "toujours" || (e.type === "reponse") === (l.quand === "reponse"));
-  if (libres.length) vue.libres = libres.map(({ quand, ...l }) => l);
-  return vue;
+  return vueBase(soiree, partie, e, commun);
 }
 /** La même page, avec tout ce qui se modifie directement dessus dans l'éditeur. */
 export function vueEdition(soiree, e) {
   const vue = { ...vueEtape(soiree, nouvellePartie(), e), edition: true }, { jeu, item } = e, reponse = e.type === "reponse";
-  const porteur = item ?? jeu ?? (e.type === "accueil" ? soiree : null);
-  vue.libres = (porteur?.libres ?? []).map((l) => ({ ...l, pale: !!item && l.quand !== "toujours" && (l.quand === "reponse") !== reponse }));
   if (!item) return vue;
   vue.q = jeu.type === "blind" ? "" : item.q;
   if (jeu.type === "quiz" && item.mode === "qcm") vue.marque = item.bonne;
@@ -270,6 +263,7 @@ function vueBase(soiree, partie, e, commun) {
     vue.panneau = item.reponses.map((r, i) => reponse || ouvertes.includes(i) ? { t: r.t, p: r.p, tard: reponse && !ouvertes.includes(i) } : null);
     vue.erreurs = saisies.erreurs ?? 0; vue.vol = !reponse && !!saisies.vol;
     vue.total = item.reponses.reduce((n, r, i) => n + (ouvertes.includes(i) ? r.p || 0 : 0), 0);
+    vue.enjeu = jeu.bareme === "panel" ? "" : pluriel(jeu.points, "point") + " en jeu";
     vue.main = saisies.main ? campDe(soiree, partie, jeu, saisies.main).map((j) => j.nom).join(", ") : "";
     if (reponse) vue.gagnants = gagnants;
   }
