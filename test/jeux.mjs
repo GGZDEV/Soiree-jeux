@@ -17,9 +17,12 @@ await tv.click("#activer"); await texte(tel, ".lien", "TV reliée"); await tel.c
 const plan = tel.locator("[aria-label='Aller à une étape']");
 const vers = async (t) => { while (!(await plan.count())) await tel.click(".barre >> text=Retour"); await plan.selectOption(await plan.locator("option", { hasText: t }).first().getAttribute("value")); };
 const suivant = () => tel.click(".barre .primaire"), clic = (sel) => tel.click(sel), pause = () => tv.waitForTimeout(900);
+// Les équipes se règlent sur l'accueil, et plus une fois la partie commencée
+const camp = tel.locator("[aria-label='Camp de Équipe verte']"); await camp.selectOption("b"); await vers("emporte"); assert.equal(await tel.locator("[aria-label^='Camp de']").count(), 0); await texte(tel, ".campsbtn", "Équipe bleue, Équipe verte");
+while (!(await plan.count())) await clic(".barre >> text=Retour"); await photo(tel, "tel-accueil", { fullPage: true }); await debord(tel, "accueil"); await camp.selectOption("a");
 // Famille en or : camps 1 et 3 contre 2, la main passe à chaque erreur
 await vers("emporte"); await texte(tv, ".panneau", "1"); assert(!(await tv.textContent("#ecran")).includes("serviette")); assert(await tel.isDisabled(".cachees button >> nth=0")); await photo(tel, "tel-famille-debut", { fullPage: true });
-await clic("[aria-label='Qui a la main ?'] button >> nth=0"); await texte(tv, ".camp.main", "Équipe rouge, Équipe verte"); assert.equal(await tel.locator("[aria-label^='Camp de']").count(), 0);
+await clic("[aria-label='Qui a la main ?'] button >> nth=0"); await texte(tv, ".camp.main", "Équipe rouge, Équipe verte");
 await clic(".cachees button >> nth=0"); await texte(tv, ".panneau .bonne", "Une serviette"); await texte(tv, ".camp.main > b", "34");
 await clic("button.danger"); await texte(tv, ".camp.main", "Équipe bleue"); await clic(".cachees button >> nth=1"); await clic(".cachees button >> nth=3"); await texte(tv, ".camp.main > b", "37");
 for (let i = 0; i < 4; i++) await clic("button.danger"); await texte(tv, ".camp.out", "Équipe rouge"); await texte(tv, ".camp.main", "Équipe bleue");

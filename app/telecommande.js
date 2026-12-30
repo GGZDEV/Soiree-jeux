@@ -63,7 +63,7 @@ export function creerTelecommande(el, etat) {
     const poser = (jid, v) => { const m = (partie.saisies[item.id] ??= {}); if (v == null || v === false) delete m[jid]; else m[jid] = v; sauver(); };
     if (SAISIES[jeu.type]) return SAISIES[jeu.type](s, e);
     const titres = { proche: jeu.variante === "poids" ? "Poids pesés" : "Réponses de chacun", quiz: "Qui a trouvé ?", pub: "Qui a trouvé ?", ordre: "Combien de bien placés ?" };
-    mettre(saisie, h("h2", null, titres[jeu.type]), !s.joueurs.length && h("p", null, "Ajoute des joueurs plus bas pour compter les points."),
+    mettre(saisie, h("h2", null, titres[jeu.type]), besoin(s),
       ["quiz", "pub"].includes(jeu.type)
         ? h("div.touches", null, s.joueurs.map((j) => h("button.joueurbtn", { style: { "--j": j.couleur }, "aria-pressed": String(!!s0[j.id]), onclick: (ev) => { const v = ev.currentTarget.getAttribute("aria-pressed") !== "true"; ev.currentTarget.setAttribute("aria-pressed", String(v)); poser(j.id, v); } }, j.nom)))
         : s.joueurs.map((j) => h("label.saisie", { style: { "--j": j.couleur } }, h("span", null, j.nom),
@@ -72,18 +72,16 @@ export function creerTelecommande(el, etat) {
             : h("select", { onchange: (ev) => poser(j.id, ev.target.value === "" ? null : +ev.target.value) }, h("option", { value: "" }, "–"), item.elements.map((_, n) => n).concat(item.elements.length).map((n) => h("option", { value: n, selected: s0[j.id] === n }, String(n)))))));
   }
 
-  const besoin = (s) => !s.joueurs.length && h("p", null, "Ajoute des joueurs plus bas pour compter les points.");
+  const besoin = (s) => !s.joueurs.length && h("p", null, "Aucun joueur dans cette partie. Ils s'ajoutent sur l'accueil, avant le premier jeu.");
   const donnees = (item) => (partie.saisies[item.id] ??= {});
   const SAISIES = {
     famille(s, { jeu, item, type }) {
-      const d = partie.saisies[item.id] ?? {}, m = manche(item, d), c = camps(s, partie, jeu), nom = (k) => nomCamp(s, partie, jeu, k), enJeu = type === "question";
+      const d = partie.saisies[item.id] ?? {}, m = manche(item, d), nom = (k) => nomCamp(s, partie, jeu, k), enJeu = type === "question";
       const compter = () => Object.assign(donnees(item), { gagnants: gagnantsManche(s, partie, jeu, item), total: null });
       const jouer = (coup) => { partie.saisies[item.id] = jouerManche(item, partie.saisies[item.id], coup); compter(); sauver(); };
-      const changerCamp = (j, camp) => { ((partie.camps ??= {})[jeu.id] ??= {})[j.id] = camp; if (partie.saisies[item.id]?.trouvees) compter(); sauver(); };
       const tete = m.a.total === m.b.total ? "" : m.a.total > m.b.total ? "a" : "b", points = pluriel(jeu.points, "point");
       const bilan = tete ? `${nom(tete)} ${m.finie || !enJeu ? "gagne la manche" : "est en tête"} : ${points}.` : m.a.total ? `Égalité : ${points} pour chaque équipe.` : "Aucun point du panel pour l'instant.";
       mettre(saisie, besoin(s),
-        !d.main && enJeu && jeu.items[0] === item && h("details", { open: true }, h("summary", null, "Les deux équipes"), s.joueurs.map((j) => h("div.saisie", { style: { "--j": j.couleur } }, h("span", null, j.nom), h("select", { "aria-label": "Camp de " + j.nom, onchange: (ev) => { ev.target.blur(); changerCamp(j, ev.target.value); } }, [["a", "Camp 1"], ["b", "Camp 2"]].map(([v, n]) => h("option", { value: v, selected: c[j.id] === v }, n)))))),
         h("h2", null, enJeu ? "Qui a la main ?" : "Points du panel"),
         h("div.touches.campsbtn", { role: "group", "aria-label": "Qui a la main ?" }, CAMPS.map((k) => h("button", { disabled: !enJeu || m[k].erreurs >= ERREURS_MAX, "aria-pressed": String(enJeu && m.main === k), onclick: () => jouer({ main: k }) },
           h("span", null, nom(k)), h("b", null, String(m[k].total)), h("small", null, m[k].erreurs >= ERREURS_MAX ? "Éliminée, 3 erreurs" : `${pluriel(m[k].erreurs, "erreur")} sur ${ERREURS_MAX}`)))),
@@ -132,6 +130,19 @@ export function creerTelecommande(el, etat) {
     },
   };
 
+  /** Qui joue avec qui dans une famille en or : se règle sur l'accueil, avant de commencer. */
+  function choixCamps(s, jeu) {
+    const c = camps(s, partie, jeu);
+    const changer = (j, camp) => {
+      ((partie.camps ??= {})[jeu.id] ??= {})[j.id] = camp;
+      // Revenu à l'accueil après des manches jouées : leurs gagnants suivent les nouveaux camps.
+      for (const item of jeu.items) if (partie.saisies[item.id]?.trouvees) partie.saisies[item.id].gagnants = gagnantsManche(s, partie, jeu, item);
+      sauver();
+    };
+    return h("details", { open: true }, h("summary", null, "Les deux équipes, " + jeu.titre), s.joueurs.map((j) => h("div.saisie", { style: { "--j": j.couleur } }, h("span", null, j.nom),
+      h("select", { "aria-label": "Camp de " + j.nom, onchange: (ev) => { ev.target.blur(); changer(j, ev.target.value); } }, [["a", "Camp 1"], ["b", "Camp 2"]].map(([v, n]) => h("option", { value: v, selected: c[j.id] === v }, n))))));
+  }
+
   function dessiner() {
     const s = soiree(), choisir = choixForce || !s || !partie;
     lien.textContent = tv ? (tv.son ? "TV reliée" : "TV sans son") : "TV absente";
@@ -157,10 +168,11 @@ export function creerTelecommande(el, etat) {
 
     const gagnes = e.item && e.jeu.type !== "libre" ? pointsItem(e.jeu, e.item, partie.saisies[e.item.id]) : {};
     const ajuster = (jid, d) => { partie.ajust[jid] = (Number(partie.ajust[jid]) || 0) + d; sauver(); };
-    if (!scores.contains(document.activeElement) || document.activeElement.tagName !== "INPUT") {
+    if (commencee || !scores.contains(document.activeElement) || !["INPUT", "SELECT"].includes(document.activeElement.tagName)) {
       const champ = h("input", { placeholder: "Nom du joueur ou de l'équipe", "aria-label": "Nom du joueur ou de l'équipe", maxLength: 30 });
       mettre(scores, h("h2", null, "Scores"), classement(s, partie).map((l) => h("div.score", { style: { "--j": l.couleur } }, h("span", null, l.nom, gagnes[l.id] ? h("em", null, ` +${gagnes[l.id]} ${partie.reveles.includes(e.item.id) ? "sur cette question" : "à la révélation"}`) : null), h("button", { "aria-label": "Retirer un point à " + l.nom, onclick: () => ajuster(l.id, -1) }, "−"), h("b", null, String(l.points)), h("button", { "aria-label": "Ajouter un point à " + l.nom, onclick: () => ajuster(l.id, 1) }, "+"))),
-        (!commencee || !s.joueurs.length) && h("form.ligne", { onsubmit: (ev) => { ev.preventDefault(); const nom = champ.value.trim(); if (!nom) return; champ.blur(); const maj = structuredClone(s); maj.joueurs.push(nouveauJoueur(nom, maj.joueurs.length)); maj.maj = Date.now(); etat.soirees = etat.soirees.map((x) => (x.id === s.id ? maj : x)); P.sauverSoiree(maj); dessiner(); } }, champ, h("button", null, "Ajouter")));
+        !commencee && h("form.ligne", { onsubmit: (ev) => { ev.preventDefault(); const nom = champ.value.trim(); if (!nom) return; champ.blur(); const maj = structuredClone(s); maj.joueurs.push(nouveauJoueur(nom, maj.joueurs.length)); maj.maj = Date.now(); etat.soirees = etat.soirees.map((x) => (x.id === s.id ? maj : x)); P.sauverSoiree(maj); dessiner(); } }, champ, h("button", null, "Ajouter")),
+        !commencee && s.joueurs.length > 0 && s.jeux.filter((j) => j.type === "famille").map((jeu) => choixCamps(s, jeu)));
     }
     const basculer = (v) => () => { partie.ecran = partie.ecran === v ? "" : v; sauver(); };
     mettre(effets, h("h2", null, "Effets"), tv && !tv.son && h("p", null, "Pour entendre les sons, clique une fois sur l'écran TV."),
