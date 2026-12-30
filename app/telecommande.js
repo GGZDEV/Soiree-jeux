@@ -1,7 +1,7 @@
 import { h, mettre, pluriel } from "./dom.js";
 import * as P from "./plateforme.js";
 import { creerTv } from "./tv.js";
-import { etapes, position, nouvellePartie, classement, reponseTexte, vueTv, nombre, pointsItem, nouveauJoueur, camps, propositions, distance, ecrireKm, typo } from "./jeux.js";
+import { etapes, position, nouvellePartie, classement, reponseTexte, vueTv, nombre, pointsItem, nouveauJoueur, camps, nomCamp, manche, jouerManche, gagnantsManche, CAMPS, ERREURS_MAX, propositions, distance, ecrireKm, typo } from "./jeux.js";
 import { creerCarte, creerRecherche } from "./carte.js";
 import { couleurDe } from "./styles.js";
 
@@ -71,19 +71,20 @@ export function creerTelecommande(el, etat) {
   const donnees = (item) => (partie.saisies[item.id] ??= {});
   const SAISIES = {
     famille(s, { jeu, item, type }) {
-      const d = partie.saisies[item.id] ?? {}, c = camps(s, partie, jeu), noms = (k) => s.joueurs.filter((j) => c[j.id] === k).map((j) => j.nom).join(", ") || "personne";
-      const poser = (maj) => { Object.assign(donnees(item), maj); sauver(); };
-      const total = (o) => item.reponses.reduce((n, r, i) => n + (o.includes(i) ? r.p || 0 : 0), 0);
-      const ouvertes = d.ouvertes ?? [], autre = d.main === "a" ? "b" : "a";
-      const gagner = (k) => poser({ gagnant: k, gagnants: s.joueurs.filter((j) => c[j.id] === k).map((j) => j.id), total: total(ouvertes), vol: false });
-      const choixCamp = (titre, actuel, action) => h("div.touches", { role: "group", "aria-label": titre }, ["a", "b"].map((k) => h("button", { "aria-pressed": String(actuel === k), onclick: () => action(k) }, noms(k))));
+      const d = partie.saisies[item.id] ?? {}, m = manche(item, d), c = camps(s, partie, jeu), nom = (k) => nomCamp(s, partie, jeu, k), enJeu = type === "question";
+      const compter = () => Object.assign(donnees(item), { gagnants: gagnantsManche(s, partie, jeu, item), total: null });
+      const jouer = (coup) => { partie.saisies[item.id] = jouerManche(item, partie.saisies[item.id], coup); compter(); sauver(); };
+      const changerCamp = (j, camp) => { ((partie.camps ??= {})[jeu.id] ??= {})[j.id] = camp; if (partie.saisies[item.id]?.trouvees) compter(); sauver(); };
+      const tete = m.a.total === m.b.total ? "" : m.a.total > m.b.total ? "a" : "b", points = pluriel(jeu.points, "point");
+      const bilan = tete ? `${nom(tete)} ${m.finie || !enJeu ? "gagne la manche" : "est en tête"} : ${points}.` : m.a.total ? `Égalité : ${points} pour chaque équipe.` : "Aucun point du panel pour l'instant.";
       mettre(saisie, besoin(s),
-        h("details", { open: !d.main && type === "question" && jeu.items[0] === item }, h("summary", null, "Les deux camps"), s.joueurs.map((j) => h("div.saisie", { style: { "--j": j.couleur } }, h("span", null, j.nom), h("select", { "aria-label": "Camp de " + j.nom, onchange: (ev) => { ((partie.camps ??= {})[jeu.id] ??= {})[j.id] = ev.target.value; ev.target.blur(); sauver(); } }, [["a", "Camp 1"], ["b", "Camp 2"]].map(([v, n]) => h("option", { value: v, selected: c[j.id] === v }, n)))))),
-        type === "question" && [h("h2", null, "Qui a la main ?"), choixCamp("Qui a la main ?", d.main, (k) => poser({ main: k }))],
-        h("h2", null, "Réponses du panel"), h("ol.cachees", null, item.reponses.map((r, i) => h("li", null, h("button", { "aria-pressed": String(ouvertes.includes(i)), onclick: () => poser({ ouvertes: ouvertes.includes(i) ? ouvertes.filter((x) => x !== i) : [...ouvertes, i] }) }, h("span", null, r.t), h("b", null, String(r.p ?? "")))))),
-        type === "question" && h("div.ligne", null, h("button.danger", { disabled: (d.erreurs ?? 0) >= 3, onclick: () => { const n = (d.erreurs ?? 0) + 1; poser({ erreurs: n, vol: n >= 3 }); } }, `Erreur (${d.erreurs ?? 0} sur 3)`), h("button", { disabled: !d.erreurs, onclick: () => poser({ erreurs: d.erreurs - 1, vol: false }) }, "Annuler une erreur")),
-        d.vol && d.main && h("div.alerte", null, h("span", null, `${noms(autre)} peut voler la manche avec une seule réponse.`), h("button", { onclick: () => gagner(autre) }, "Vol réussi"), h("button", { onclick: () => gagner(d.main) }, "Vol raté")),
-        h("h2", null, "Qui gagne la manche ?"), choixCamp("Qui gagne la manche ?", d.gagnant, gagner), h("p.fil", null, jeu.bareme === "panel" ? `${total(ouvertes)} points en jeu.` : `${jeu.points} points pour la manche.`));
+        h("details", { open: !d.main && enJeu && jeu.items[0] === item }, h("summary", null, "Les deux équipes"), s.joueurs.map((j) => h("div.saisie", { style: { "--j": j.couleur } }, h("span", null, j.nom), h("select", { "aria-label": "Camp de " + j.nom, onchange: (ev) => { ev.target.blur(); changerCamp(j, ev.target.value); } }, [["a", "Camp 1"], ["b", "Camp 2"]].map(([v, n]) => h("option", { value: v, selected: c[j.id] === v }, n)))))),
+        h("h2", null, enJeu ? "Qui a la main ?" : "Points du panel"),
+        h("div.touches.campsbtn", { role: "group", "aria-label": "Qui a la main ?" }, CAMPS.map((k) => h("button", { disabled: !enJeu || m[k].erreurs >= ERREURS_MAX, "aria-pressed": String(enJeu && m.main === k), onclick: () => jouer({ main: k }) },
+          h("span", null, nom(k)), h("b", null, String(m[k].total)), h("small", null, m[k].erreurs >= ERREURS_MAX ? "Éliminée, 3 erreurs" : `${pluriel(m[k].erreurs, "erreur")} sur ${ERREURS_MAX}`)))),
+        h("p.fil", { role: "status" }, enJeu && !m.main && !m.elimines ? "Choisis l'équipe qui commence." : enJeu && m.elimines ? `Les deux équipes sont éliminées. ${bilan}` : bilan),
+        enJeu && h("div.ligne.fautes", null, h("button.danger", { disabled: !m.main || m.finie, onclick: () => jouer({ erreur: true }) }, "Erreur"), h("button", { disabled: !d.fautes?.length, onclick: () => jouer({ annuler: true }) }, "Annuler la dernière erreur")),
+        h("h2", null, "Réponses du panel"), h("ol.cachees", null, item.reponses.map((r, i) => { const ouverte = d.ouvertes?.includes(i), qui = ouverte && d.trouvees?.[i]; return h("li", null, h("button", { disabled: !enJeu || (!m.main && !m.elimines), "aria-pressed": String(!!ouverte), onclick: () => jouer({ reponse: i }) }, h("span", null, r.t, qui && h("small", null, nom(qui))), h("b", null, String(r.p ?? "")))); })));
     },
     carte(s, { item }) {
       if (carte?.item !== item.id) {
