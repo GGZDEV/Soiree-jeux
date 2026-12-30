@@ -10,10 +10,6 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261227.1",
-    "@fontsource/caprasimo": "^6.0.0",
-    "@fontsource/karla": "^6.0.0",
-    "@fontsource/lilita-one": "^6.0.0",
-    "@fontsource/nunito": "^6.0.1",
     "acorn": "^8.19.2",
     "qrcode-generator": "^2.0.4",
     "typescript": "^7.1.2",

@@ -66,6 +66,7 @@ export function creerTelecommande(el, etat) {
 
   function dessiner() {
     const s = soiree(), choisir = choixForce || !s || !partie;
+    el.dataset.ambiance = s?.ambiance ?? "plateau";
     lien.textContent = tv ? (tv.son ? "TV reliée" : "TV sans son") : "TV absente";
     lien.className = "lien" + (tv ? " ok" : "");
     titre.textContent = choisir ? "Télécommande" : s.titre;
@@ -96,7 +97,7 @@ export function creerTelecommande(el, etat) {
     const basculer = (v) => () => { partie.ecran = partie.ecran === v ? "" : v; sauver(); };
     mettre(effets, h("h2", null, "Effets"), tv && !tv.son && h("p", null, "Pour entendre les sons, clique une fois sur l'écran TV."),
       h("div.touches", null, [["Tambour", "tambour"], ["Ta-da", "tada"], ["Buzzer", "buzzer"], ["Bravo", "bravo"]].map(([n, nom]) => h("button", { disabled: !tv, onclick: () => commander({ t: "son", nom }) }, n)),
-        h("button", { disabled: !tv, onclick: () => commander({ t: "confettis" }) }, "Pompons"), h("button", { "aria-pressed": String(partie.ecran === "scores"), onclick: basculer("scores") }, "Scores à l'écran"), h("button", { "aria-pressed": String(partie.ecran === "noir"), onclick: basculer("noir") }, "Écran noir")));
+        h("button", { disabled: !tv, onclick: () => commander({ t: "confettis" }) }, "Confettis"), h("button", { "aria-pressed": String(partie.ecran === "scores"), onclick: basculer("scores") }, "Scores à l'écran"), h("button", { "aria-pressed": String(partie.ecran === "noir"), onclick: basculer("noir") }, "Écran noir")));
     if (!plan.contains(document.activeElement)) mettre(plan, h("h2", null, "Aller à"), h("select", { "aria-label": "Aller à une étape", onchange: (ev) => { ev.target.blur(); aller(ev.target.value); } },
       liste.map((x) => h("option", { value: x.cle, selected: x === e }, x.type === "intro" || !x.jeu || x.jeu.type === "libre" ? x.nom : "\u2003" + x.nom + (x.item?.q ? " : " + x.item.q.slice(0, 45) : "")))),
       h("div.ligne", null, h("button", { onclick: () => { choixForce = true; dessiner(); scrollTo(0, 0); } }, "Changer de soirée"), h("a.bouton", { href: "#soiree-" + s.id }, "Modifier la soirée")));

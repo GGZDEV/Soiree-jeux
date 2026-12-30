@@ -3,7 +3,6 @@ import * as P from "./plateforme.js";
 import { creerTv } from "./tv.js";
 import { resume } from "./telecommande.js";
 import * as J from "./jeux.js";
-import { dessin, chat, motifs } from "./decor.js";
 
 const champ = (nom, controle, aide) => h("label.champ", null, h("span", null, nom), controle, aide && h("small", null, aide));
 const NIVEAUX = ["facile, avec des enfants", "familial", "difficile"];
@@ -12,7 +11,7 @@ const NIVEAUX = ["facile, avec des enfants", "familial", "difficile"];
 export function creerListe(el, etat) {
   let confirmer = "", generation = null, message = "";
   function creer(s) { etat.soirees = [...etat.soirees, s]; P.sauverSoiree(s); location.hash = "soiree-" + s.id; }
-  // Chaque nouvelle boîte de l'étagère prend un décor différent, modifiable dans les réglages.
+  // Chaque nouvelle soirée prend un tissu différent, modifiable dans les réglages.
   const varier = (s) => Object.assign(s, { ambiance: Object.keys(J.AMBIANCES)[etat.soirees.length % 4] });
   const theme = h("input", { id: "themeSoiree", placeholder: "Par exemple : années 90, cinéma, Noël" });
   const niveau = h("select", { id: "niveauSoiree" }, NIVEAUX.map((n) => h("option", { selected: n === "familial" }, n)));
@@ -27,7 +26,7 @@ export function creerListe(el, etat) {
     generation = null; dessiner();
   } });
   const actions = h("div.ligne"), grille = h("div.cartes"), info = h("p", { role: "status" });
-  mettre(el, h("div.tete", null, h("h1", null, "Mes soirées"), dessin("chat", chat), h("div.ligne", null, h("a.bouton", { href: "#tv" }, "Ouvrir l'écran TV"), h("a.bouton", { href: "#telecommande" }, "Télécommande"))), actions, formulaire, info, grille);
+  mettre(el, h("div.tete", null, h("h1", null, "Mes soirées"), h("div.ligne", null, h("a.bouton", { href: "#tv" }, "Ouvrir l'écran TV"), h("a.bouton", { href: "#telecommande" }, "Télécommande"))), actions, formulaire, info, grille);
 
   function dessiner() {
     mettre(actions, h("button.primaire", { disabled: !etat.charge, onclick: () => creer(varier(J.nouvelleSoiree())) }, "Nouvelle soirée"),
@@ -36,10 +35,10 @@ export function creerListe(el, etat) {
     if (!formulaire.contains(document.activeElement) || generation || message) mettre(formulaire, champ("Thème", theme), champ("Niveau", niveau),
       generation ? h("button", { type: "button", onclick: () => generation.abort() }, "Arrêter") : h("button.primaire", null, "Générer"));
     info.textContent = message || (!etat.charge ? "Chargement de tes soirées…" : !etat.soirees.length ? "Aucune soirée pour l'instant. Crée la première, ou pars d'un exemple pour découvrir." : "");
-    mettre(grille, etat.soirees.toSorted((a, b) => b.maj - a.maj).map((s) => h("article.carte", { "data-ambiance": s.ambiance }, h("a.boite", { href: "#soiree-" + s.id, tabIndex: -1 }, h("h2", null, s.titre), dessin("motif", motifs[s.ambiance] ?? motifs.plateau)), h("div.planche"), h("p", null, resume(s)),
+    mettre(grille, etat.soirees.toSorted((a, b) => b.maj - a.maj).map((s) => h("article.carte", { "data-ambiance": s.ambiance }, h("div.etiquette", null, h("h2", null, h("a", { href: "#soiree-" + s.id }, s.titre)), h("p", null, resume(s)),
       confirmer === s.id
         ? h("div.ligne", null, h("span", null, "Supprimer définitivement ?"), h("button.danger", { onclick: async () => { confirmer = ""; try { await P.supprimerSoiree(s.id); } catch { message = "La suppression a échoué. Réessaie."; dessiner(); } } }, "Supprimer"), h("button", { onclick: () => { confirmer = ""; dessiner(); } }, "Annuler"))
-        : h("div.ligne", null, h("a.bouton.primaire", { href: "#soiree-" + s.id }, "Modifier"), h("button", { onclick: () => { P.lancer(s.id); location.hash = "telecommande"; } }, "Lancer"), h("button", { onclick: () => { const c = J.dupliquer(s); c.maj = Date.now(); etat.soirees = [...etat.soirees, c]; P.sauverSoiree(c); dessiner(); } }, "Dupliquer"), h("button", { onclick: () => { confirmer = s.id; dessiner(); } }, "Supprimer")))));
+        : h("div.ligne", null, h("a.bouton.primaire", { href: "#soiree-" + s.id }, "Modifier"), h("button", { onclick: () => { P.lancer(s.id); location.hash = "telecommande"; } }, "Lancer"), h("button", { onclick: () => { const c = J.dupliquer(s); c.maj = Date.now(); etat.soirees = [...etat.soirees, c]; P.sauverSoiree(c); dessiner(); } }, "Dupliquer"), h("button", { onclick: () => { confirmer = s.id; dessiner(); } }, "Supprimer"))))));
   }
   return { maj: () => { if (!el.hidden) dessiner(); } };
 }
@@ -105,7 +104,7 @@ export function creerEditeur(el, etat) {
     return [h("h2", null, "Joueurs ou équipes"),
       s.joueurs.map((j) => h("div.rang", null, h("input.couleur", { type: "color", value: j.couleur, "aria-label": "Couleur de " + j.nom, oninput: (ev) => { j.couleur = ev.target.value; change(); } }), texte(j, "nom", { label: "Nom du joueur", max: 30 }), h("button.petit", { "aria-label": "Retirer " + j.nom, onclick: () => { s.joueurs = s.joueurs.filter((x) => x !== j); refaire(); } }, "×"))),
       h("form.rang", { onsubmit: (ev) => { ev.preventDefault(); if (!nom.value.trim()) return; s.joueurs.push(J.nouveauJoueur(nom.value.trim(), s.joueurs.length)); refaire(); form.querySelector("form.rang input").focus(); } }, nom, h("button", null, "Ajouter")),
-      h("h2", null, "Ambiance"), champ("Décor de la TV", liste(s, "ambiance", J.AMBIANCES)), coche(s, "sons", "Sons au passage des écrans et aux révélations"), coche(s, "confettis", "Pluie de pompons à chaque réponse")];
+      h("h2", null, "Ambiance"), champ("Tissu de la TV", liste(s, "ambiance", J.AMBIANCES)), coche(s, "sons", "Sons au passage des écrans et aux révélations"), coche(s, "confettis", "Confettis à chaque réponse")];
   }
   function formGenerer(jeu) {
     if (!P.services.sample) return null;

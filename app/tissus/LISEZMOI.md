@@ -1,0 +1,1 @@
+Images rendues avec Blender (`outils/tissu.py`) : un tissu simulé, froissé et éclairé, à partir de matières Poly Haven sous licence CC0 (domaine public) : wool_boucle, gingham_check, ribbed_corduroy et caban (teint).

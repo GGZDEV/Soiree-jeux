@@ -1,6 +1,6 @@
 // Modèle et règles : aucune dépendance au navigateur, réutilisable tel quel côté serveur.
 export const uid = () => Math.random().toString(36).slice(2, 10);
-const COULEURS = ["#f0bf55", "#ee9d90", "#93bfa0", "#8db9d6", "#e58548", "#bda4d4", "#d9d089", "#d76a5c"];
+const COULEURS = ["#d13a2c", "#3569b0", "#2f7d4f", "#d9a300", "#7b4fa0", "#d8652b", "#1c8c94", "#c2528b"];
 
 export const TYPES = {
   proche: { nom: "Au plus proche", aide: "Chacun donne un nombre, le plus proche marque." },
@@ -14,7 +14,7 @@ export const VARIANTES = {
   poids: { nom: "Poids à rapporter", unite: "kg", regle: "Rapporte un objet du bon poids. Le plus proche marque !" },
 };
 export const EFFETS = { aucun: "Aucun", flou: "Floue, puis nette", zoom: "Très zoomée, puis entière", cases: "Cachée par des cases" };
-export const AMBIANCES = { plateau: "Salon du soir", fete: "Coin du feu", jungle: "Dimanche matin", nuit: "Nuit d'hiver" };
+export const AMBIANCES = { plateau: "Plaid écossais", fete: "Nappe vichy", jungle: "Velours côtelé", nuit: "Drap lie-de-vin" };
 
 export const nouveauJoueur = (nom, i) => ({ id: uid(), nom, couleur: COULEURS[i % COULEURS.length] });
 
@@ -161,7 +161,7 @@ export function vueEtape(soiree, partie, e, commun = { ambiance: soiree.ambiance
     const regle = jeu.type === "proche" ? VARIANTES[jeu.variante].regle : jeu.type === "quiz" ? "Écoute bien la question…" : "Remets tout dans le bon ordre !";
     return { ...commun, type: "intro", titre: jeu.titre, regle };
   }
-  const vue = { ...commun, cle: item.id, type: e.type, genre: jeu.type, media: item.media, effet: item.effet, numero: `${e.n + 1} / ${jeu.items.length}`, q: item.q };
+  const vue = { ...commun, cle: item.id, jeu: jeu.type === "libre" ? "" : jeu.titre, type: e.type, genre: jeu.type, media: item.media, effet: item.effet, numero: `${e.n + 1} / ${jeu.items.length}`, q: item.q };
   if (jeu.type === "libre") return { ...vue, numero: "", texte: item.texte };
   const reponse = e.type === "reponse";
   if (reponse) Object.assign(vue, { effet: "aucun", note: item.note, media: item.mediaR ?? (item.media?.genre === "video" ? null : item.media) });
@@ -228,7 +228,7 @@ export function lireSoiree(brut) {
 export function exemple() {
   const s = nouvelleSoiree("Soirée d'exemple");
   s.joueurs = ["Équipe rouge", "Équipe bleue", "Équipe verte"].map(nouveauJoueur);
-  s.joueurs.forEach((j, i) => (j.couleur = ["#e07a6b", "#8db9d6", "#93bfa0"][i]));
+  s.joueurs.forEach((j, i) => (j.couleur = ["#d13a2c", "#3569b0", "#2f7d4f"][i]));
   const jeu = (type, variante, titre, items) => { const j = nouveauJeu(type, variante); if (titre) j.titre = titre; j.items = items.map((i) => nouvelElement(type, i)); return j; };
   s.jeux = [
     jeu("quiz", undefined, "", [
