@@ -219,8 +219,8 @@ export function creerEditeur(el, etat) {
     return [h("h2", null, "Chercher sur Internet"), P.rechercheImages ? ici : ailleurs, h("h2", null, "Depuis cet appareil"), h("button", { onclick: () => fichier.click() }, icone("image"), "Choisir un fichier")];
   }
   function musique(item) {
-    const info = h("small", { role: "status" }, "Le fichier reste dans ce navigateur : ouvre l'écran TV sur ce même ordinateur.");
-    const dire = (e) => { info.textContent = { chargement: "Chargement…", lecture: "Extrait en cours.", absent: "Ce fichier est sur un autre appareil. Ajoute-le de nouveau ici pour l'écouter.", bloque: "Le navigateur bloque le son. Réessaie.", illisible: "Ce fichier est illisible.", depasse: "Le début dépasse la fin du morceau." }[e] ?? ""; };
+    const info = h("small", { role: "status" });
+    const dire = (e) => { info.textContent = { chargement: "Chargement…", lecture: "Extrait en cours.", absent: "Ce fichier est introuvable. Ajoute-le de nouveau.", bloque: "Le navigateur bloque le son. Réessaie.", illisible: "Ce fichier est illisible.", depasse: "Le début dépasse la fin du morceau." }[e] ?? ""; };
     const entree = h("input", { type: "file", accept: "audio/*,.mp3,.m4a", "aria-label": "Fichier audio", onchange: async () => {
       const f = entree.files[0]; if (!f) return;
       info.textContent = "Ajout en cours…";

@@ -12,7 +12,7 @@ export const base = `http://localhost:${srv.address().port}/`;
 export const nav = await chromium.launch(), ctx = await nav.newContext({ viewport: { width: 1440, height: 900 } });
 await ctx.addInitScript(() => { window.simulerClaude = async (p) => p.includes('"titre"') ? { titre: "Soirée cinéma", quiz: [{ mode: "qcm", q: "Qui a réalisé Titanic ?", choix: ["Spielberg", "Cameron", "Lucas", "Besson"], bonne: 1 }], calories: [{ q: "Pop-corn, 50 g ?", reponse: 190 }] } : [{ mode: "libre", q: "Question générée ?", reponse: "Oui" }, { mode: "qcm", q: "Autre ?", choix: ["A", "B", "C", "D"], bonne: 2 }]; });
 export const erreurs = [];
-export const page = async (h, w, ht) => { const p = await ctx.newPage(); p.on("pageerror", (e) => erreurs.push(h + " " + e.message)); p.setDefaultTimeout(6000); await p.setViewportSize({ width: w, height: ht }); await p.goto(base + h); return p; };
+export const page = async (h, w, ht) => { const p = await ctx.newPage(); p.on("pageerror", (e) => erreurs.push(h + " " + e.message)); p.setDefaultTimeout(6000); await p.setViewportSize({ width: w, height: ht }); await p.goto(base + (h.startsWith("?") ? h : "?simulation" + h)); return p; };
 export const photo = (p, n, o) => S && p.screenshot({ path: `${S}/${n}.png`, ...o });
 export const texte = (p, sel, t) => p.locator(sel, { hasText: t }).first().waitFor();
 export const debord = async (p, n) => assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "débordement " + n);

@@ -37,7 +37,7 @@ function route() {
 }
 function tout() { liste.maj(); editeur.maj(); tele.maj(); dessinerTv(); }
 
-const TEXTES = { erreur: "Enregistrement impossible pour l'instant.", plein: "L'espace de stockage est plein. Supprime une soirée.", refuse: "Cette soirée est trop grande pour être enregistrée. Coupe-la en deux.", lent: "Tes données tardent à arriver. Vérifie ta connexion.", coupe: "La synchronisation s'est arrêtée. Recharge la page.", absent: "Impossible d'accéder à tes soirées. Connecte-toi à ton compte Claude, puis recharge la page." };
+const TEXTES = { erreur: "Enregistrement impossible pour l'instant.", plein: "L'espace de stockage est plein. Supprime une soirée.", refuse: "Cette soirée est trop grande pour être enregistrée. Coupe-la en deux.", lent: "Tes données tardent à arriver. Vérifie ta connexion.", coupe: "La synchronisation s'est arrêtée. Recharge la page.", absent: "Impossible d'accéder à tes soirées. Recharge la page." };
 P.sur("etat", (e) => { $("alerte").hidden = !TEXTES[e]; $("texteAlerte").textContent = TEXTES[e] ?? ""; $("reessayer").hidden = !["erreur", "plein"].includes(e); editeur.etat(e); });
 P.sur("soirees", (s) => {
   // Garde la version locale tant que son écriture n'est pas partie.
