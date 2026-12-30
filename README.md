@@ -1,6 +1,8 @@
 # Soirée jeux
 
-Site pour préparer et animer des soirées jeux en famille : un écran TV, une télécommande sur téléphone et, bientôt, une interface de création.
+Site privé pour préparer et animer des soirées jeux en famille : création sur ordinateur, écran TV façon plateau télé, télécommande sur téléphone.
+
+**Pour l'héberger : lire [HEBERGEMENT.md](HEBERGEMENT.md).** L'interface et les jeux sont finis ; il reste à écrire le serveur qui relie la TV et le téléphone.
 
 ## L'application : `app/`
 
@@ -34,18 +36,4 @@ La carte est dessinée par `carte.js` à partir de `donnees/monde.json` : contou
 
 Les MP3 du blind test sont gardés dans le navigateur (IndexedDB) : l'écran TV doit être ouvert dans celui où ils ont été ajoutés. À remplacer par un stockage serveur dans `plateforme.js`.
 
-Tests : `node test/regles.mjs`, `node test/app.mjs`, `node test/jeux.mjs` et `node test/images.mjs`.
-
-## Prototype serveur : `src/` et `public/`
-
-Page de test pour Cloudflare Workers : liaison par code, WebSocket, envoi et lecture de MP3 sur la TV. L'application n'y est pas encore branchée.
-
-## Commandes
-
-```
-npm install
-npm run dev      # site local sur http://localhost:8787
-npm test         # test du prototype serveur, avec le site local lancé (demande Playwright)
-npm run check    # types, et compatibilité ES5 de la page TV
-npm run deploy   # mise en ligne
-```
+Tests (demandent Playwright et Chromium), tous d'un coup avec `npm test` : `node test/regles.mjs`, `node test/app.mjs`, `node test/jeux.mjs` et `node test/images.mjs`.

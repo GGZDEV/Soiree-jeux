@@ -30,7 +30,7 @@ export function creerPub(pub) {
   const fermer = (t) => { texte.textContent = t; el.classList.remove("ouvert"); }, ouvrir = () => el.classList.add("ouvert");
   let lecteur = null, veille, fin = Infinity;
   if (pub.media) lecteur = lecteurFichier(pub.media); else if (pub.yt && youtubePossible) lecteur = lecteurYoutube(pub.yt, fermer);
-  else if (pub.yt) texte.textContent = "À regarder sur le téléphone";
+  else if (pub.yt) texte.textContent = "Vidéo YouTube : indisponible ici";
   cadre.append(...(lecteur ? [lecteur.el] : []), rideau);
   lecteur?.pret.catch(() => {});
   function surveiller() {

@@ -8,7 +8,7 @@ await page1("emporte"); await pc.fill("[aria-label='Points 5']", "7"); await tex
 await page1("Liberté"); await pc.fill(".edition [type=search]", "reykj"); await texte(pc, ".villes", "Reykjav"); await pc.click(".villes button"); await pc.waitForTimeout(400);
 await pc.fill(".edition [type=search]", "new york"); await pc.click(".villes button >> nth=0"); await pc.waitForTimeout(700); await photo(pc, "ed-carte");
 await page1("à remplacer"); await pc.fill(".champ:has-text('Titre') input >> nth=0", "La Bohème"); await pc.fill(".champ:has-text('Artiste') input >> nth=0", "Charles Aznavour");
-await pc.setInputFiles('[aria-label="Fichier audio"]', { name: "extrait.mp3", mimeType: "audio/mpeg", buffer: await readFile(new URL("../public/extrait-test.mp3", import.meta.url)) });
+await pc.setInputFiles('[aria-label="Fichier audio"]', { name: "extrait.mp3", mimeType: "audio/mpeg", buffer: await readFile(new URL("./extrait-test.mp3", import.meta.url)) });
 await texte(pc, ".panneauoutil", "extrait.mp3"); await photo(pc, "ed-blind"); await texte(pc, ".etat", /^Enregistré$/);
 await debord(pc, "éditeur");
 

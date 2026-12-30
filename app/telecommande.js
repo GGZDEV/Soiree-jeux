@@ -1,7 +1,7 @@
 import { h, mettre, pluriel } from "./dom.js";
 import * as P from "./plateforme.js";
 import { creerTv } from "./tv.js";
-import { etapes, position, nouvellePartie, classement, reponseTexte, vueTv, nombre, pointsItem, nouveauJoueur, camps, propositions, distance, ecrireKm, typo, idYoutube } from "./jeux.js";
+import { etapes, position, nouvellePartie, classement, reponseTexte, vueTv, nombre, pointsItem, nouveauJoueur, camps, propositions, distance, ecrireKm, typo } from "./jeux.js";
 import { creerCarte, creerRecherche } from "./carte.js";
 import { couleurDe } from "./styles.js";
 
@@ -144,7 +144,7 @@ export function creerTelecommande(el, etat) {
       e.item?.q && h("p.q", null, typo(e.item.q)),
       rep && h("p.secret", null, e.type !== "reponse" ? "Réponse, visible par toi seul : " : "Réponse : ", h("b", null, rep)),
       e.type === "question" && e.item.note && h("p.fil", null, e.item.note),
-      e.jeu?.type === "pub" && h("div.ligne", null, e.type === "question" && h("button.primaire", { disabled: !tv, onclick: () => commander({ t: "pub" }) }, "Lancer la pub"), e.type === "reponse" && h("button", { disabled: !tv, onclick: () => commander({ t: "pubfin" }) }, "Revoir la fin"), h("button", { disabled: !tv, onclick: () => commander({ t: "pubpause" }) }, "Pause"), !P.youtubePossible && !e.item.media && idYoutube(e.item.lien) && h("a.bouton", { href: "https://youtu.be/" + idYoutube(e.item.lien) + (e.item.debut ? "?t=" + e.item.debut : ""), target: "_blank", rel: "noopener" }, "Ouvrir sur ce téléphone")),
+      e.jeu?.type === "pub" && h("div.ligne", null, e.type === "question" && h("button.primaire", { disabled: !tv, onclick: () => commander({ t: "pub" }) }, "Lancer la pub"), e.type === "reponse" && h("button", { disabled: !tv, onclick: () => commander({ t: "pubfin" }) }, "Revoir la fin"), h("button", { disabled: !tv, onclick: () => commander({ t: "pubpause" }) }, "Pause")),
       e.jeu?.type !== "pub" && e.item?.media?.genre === "video" && e.type === "question" && h("div.ligne", null, h("button", { disabled: !tv, onclick: () => commander({ t: "video" }) }, "Lecture / pause"), h("button", { disabled: !tv, onclick: () => commander({ t: "video", debut: true }) }, "Depuis le début")),
       e.type === "question" && e.jeu.type !== "libre" && h("div.ligne", null, h("button", { disabled: !tv, onclick: () => commander({ t: "chrono", s: e.jeu.chrono || 30 }) }, `Chrono ${e.jeu.chrono || 30} s`), h("button", { disabled: !tv, onclick: () => commander({ t: "stopchrono" }) }, "Arrêter le chrono")));
     el.style.setProperty("--c", couleurDe(e.jeu?.type));

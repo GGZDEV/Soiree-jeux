@@ -6,7 +6,8 @@ import { creerPlateau } from "./plateau.js";
 import { LETTRES, ecrire } from "./jeux.js";
 import { creerPub } from "./video.js";
 import { couleurDe, fondDe } from "./styles.js";
-const PAGE = "https://claude.ai/artifact/FdrBD5DgJ1Et9x5vXjzBPD";
+/** Adresse de cette page, pour le QR code. Dans un artefact Claude, la page ne connaît pas son lien public. */
+const PAGE = window.claude ? "https://claude.ai/artifact/FdrBD5DgJ1Et9x5vXjzBPD" : location.origin + location.pathname;
 
 /** Rend un texte modifiable sur place dans l'éditeur, sans effet ailleurs. */
 const c = (v, chemin, vide) => (v.edition ? { "data-c": chemin, "data-ph": vide } : null);

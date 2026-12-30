@@ -1,9 +1,0 @@
-@font-face { font-family: "Lilita One"; src: url(/fonts/lilita-one-latin-400-normal.woff2) format("woff2"); font-display: swap; }
-@font-face { font-family: "Nunito"; font-weight: 400; src: url(/fonts/nunito-latin-400-normal.woff2) format("woff2"); font-display: swap; }
-@font-face { font-family: "Nunito"; font-weight: 800; src: url(/fonts/nunito-latin-800-normal.woff2) format("woff2"); font-display: swap; }
-* { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; }
-body { font-family: "Nunito", sans-serif; color: #fff8e7; background: #12305c; }
-h1, h2, p { margin: 0; }
-button, input { font: inherit; }
-[hidden] { display: none !important; }

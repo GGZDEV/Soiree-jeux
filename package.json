@@ -3,16 +3,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
-    "test": "node test/e2e.mjs",
-    "check": "tsc --noEmit && acorn --ecma5 --silent public/tv.js"
-  },
-  "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261227.1",
-    "acorn": "^8.19.2",
-    "qrcode-generator": "^2.0.4",
-    "typescript": "^7.1.2",
-    "wrangler": "^4.177.0"
+    "test": "node test/regles.mjs && node test/app.mjs && node test/jeux.mjs && node test/images.mjs"
   }
 }
