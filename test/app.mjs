@@ -45,6 +45,7 @@ assert.equal(await tv.locator(".bonne").count(), 0); await texte(tel, ".secret",
 await tel.click(".joueurbtn:has-text('bleue')"); await photo(tel, "tel-question", { fullPage: true }); await debord(tel, "télécommande");
 await tel.click("text=/^Chrono/"); await tv.waitForSelector(".chrono:not([hidden])");
 await suivant(); await texte(tv, ".bonne", "Canberra"); await texte(tv, ".joueur", "+1");
+await texte(tv, ".gains", "Équipe bleue gagne 1 point"); await tv.waitForTimeout(250); await photo(tv, "tv-gains"); await tv.waitForSelector(".gains", { state: "detached", timeout: 1500 });
 await suivant(); await suivant(); await suivant(); await texte(tv, "#ecran", "Les scores"); await suivant(); await suivant();
 await texte(tv, "#ecran", "croissant");
 await tel.locator(".saisie input").nth(0).pressSequentially("230"); await tel.locator(".saisie input").nth(1).pressSequentially("400"); await tel.locator(".saisie input").nth(2).pressSequentially("240");
@@ -52,7 +53,10 @@ assert(!(await tv.textContent("#ecran")).includes("240"));
 await suivant(); await texte(tv, ".gagne", "Équipe verte"); await texte(tv, ".gagne", "+2"); await tv.waitForTimeout(1400); await photo(tv, "tv-proche");
 // Reprise après rechargement des deux écrans
 await tv.reload(); await tel.reload(); await texte(tv, ".gagne", "Équipe verte"); await texte(tel, ".barre", "Question suivante");
-await tel.click("[aria-label='Ajouter un point à Équipe rouge']"); await tel.click("text=Scores à l'écran"); await texte(tv, "#ecran", "Les scores"); await tv.waitForTimeout(1500); await photo(tv, "tv-scores"); await tel.click("text=Reprendre");
+await tv.waitForTimeout(600); assert.equal(await tv.locator(".gains").count(), 0); // rien à annoncer après un rechargement
+for (let i = 0; i < 2; i++) await tel.click("[aria-label='Ajouter un point à Équipe rouge']");
+await texte(tv, ".gains", "Équipe rouge gagne 2 points"); await tel.click("[aria-label='Retirer un point à Équipe rouge']"); await tv.waitForTimeout(1500); assert.equal(await tv.locator(".gains").count(), 0);
+await tel.click("text=Scores à l'écran"); await texte(tv, "#ecran", "Les scores"); await tv.waitForTimeout(1500); await photo(tv, "tv-scores"); await tel.click("text=Reprendre");
 const plan = tel.locator("[aria-label='Aller à une étape']");
 const vers = async (t) => plan.selectOption(await plan.locator("option", { hasText: t }).first().getAttribute("value"));
 await vers("qui pèse");

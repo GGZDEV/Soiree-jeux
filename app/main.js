@@ -3,7 +3,7 @@ import { creerTv } from "./tv.js";
 import { creerTelecommande } from "./telecommande.js";
 import { creerListe } from "./admin.js";
 import { creerEditeur } from "./studio.js";
-import { vueTv, nouvellePartie } from "./jeux.js";
+import { vueTv, nouvellePartie, classement } from "./jeux.js";
 import { activer, actif, jouer } from "./sons.js";
 
 const $ = (id) => document.getElementById(id);
@@ -23,6 +23,7 @@ function dessinerTv() {
   }
   const s = etat.soirees.find((x) => x.id === partieId);
   tv.montrer(vueTv(partie && s, partie));
+  if (partie && s) tv.scores(partieId, classement(s, partie));
   if (partie?.etape !== etapeVue) { etapeVue = partie?.etape; const [id, face] = (etapeVue ?? "").split("/"); if (face === "q") P.precharger(s?.jeux.flatMap((j) => j.items).find((i) => i.id === id)?.mediaR); }
   $("activer").hidden = actif();
 }
