@@ -40,7 +40,7 @@ export function creerEditeur(el, etat) {
   const cadre = h("div.cadretv"), toile = h("div.toile", null, cadre, h("div.guide.v"), h("div.guide.h")), faces = h("div.faces"), info = h("p.info", { role: "status" });
   const fichier = h("input", { type: "file", accept: "image/*,video/mp4,video/webm", hidden: true, "aria-label": "Ajouter une image", onchange: () => { const f = fichier.files[0]; fichier.value = ""; if (f) poserFichier(f); } });
   const outils = h("div.outils", { role: "toolbar", "aria-label": "Ajouter sur la page" },
-    bouton("plus", "Page", { onclick: () => ouvrirOnglet("ajouter") }), bouton("image", "Image", { onclick: () => fichier.click() }), bouton("texte", "Texte", { onclick: () => ajouterLibre({ genre: "texte", t: "Ton texte", taille: 7, couleur: "e" }) }),
+    bouton("plus", "Page", { onclick: () => ouvrirOnglet("ajouter") }), bouton("image", "Image", { onclick: () => ouvrirOnglet("image") }), bouton("texte", "Texte", { onclick: () => ajouterLibre({ genre: "texte", t: "Ton texte", taille: 7, couleur: "e" }) }),
     bouton("sticker", "Sticker", { onclick: () => ouvrirOnglet("stickers") }), bouton("palette", "Style", { onclick: () => ouvrirOnglet("style") }), bouton("claude", "Claude", { onclick: () => ouvrirOnglet("claude") }), fichier);
   const onglets = h("div.onglets", { role: "tablist" }), panneau = h("div.panneauoutil", { "data-defile": "" });
   mettre(el, h("div.barrehaut", null, h("a.rond", { href: "#creation", "aria-label": "Mes soirées", title: "Mes soirées" }, icone("retour")), titre, etatEl, bAnnuler, bRetablir, h("button", { onclick: () => apercevoir() }, icone("jouer"), h("span", null, "Aperçu")), h("button.primaire", { onclick: () => { enregistrer(); P.lancer(s.id); location.hash = "telecommande"; } }, "Lancer")),
@@ -236,11 +236,12 @@ export function creerEditeur(el, etat) {
   }
 
   // --- Images déposées ou collées ---
-  async function poserFichier(f, x = 50, y = 50) {
+  const poserFichier = (f, x, y) => poserImage(() => P.envoyerMedia(f), x, y);
+  async function poserImage(obtenir, x = 50, y = 50) {
     dire("Envoi en cours…");
     const cible = porteur(), jeu = jeuDe(), item = itemDe();
     try {
-      const m = await P.envoyerMedia(f); dire("");
+      const m = await obtenir(); dire("");
       if (item && !["blind", "famille"].includes(jeu.type) && !item.media) { item.media = m; if (cible === porteur()) onglet = "style"; return refaire(); }
       if (m.genre === "video") return dire("Une vidéo se pose sur une question ou une page libre qui n'a pas encore d'image.");
       if (cible === porteur()) ajouterLibre({ genre: "image", media: m, taille: 30 }, x, y);
@@ -332,6 +333,7 @@ export function creerEditeur(el, etat) {
     const actuel = couleurId(s, etape().type, jeu, item), hab = habillage(s, etape().type, jeu, item);
     const { f, e, x } = hab.couleurs;
     return [
+      item?.media?.credit && h("small", null, "Image : " + item.media.credit),
       item?.media && [bloc("Place de l'image", h("div.cartesmini", null, Object.entries(DISPOSITIONS).map(([d, n]) => h("button.dispo", { "data-d": d, "aria-label": n, title: n, "aria-pressed": String((item.disposition ?? "gauche") === d), onclick: () => { item.disposition = d; refaire(); } }, h("i"), h("b"))))),
         item.media.genre === "image" && jeu.type !== "libre" && bloc("Apparition de l'image", segments({ aucun: "Normale", flou: "Floue", zoom: "Zoomée", cases: "En cases" }, item.effet, (v) => { item.effet = v; tv.oublier(); refaire(); }), h("small", null, "Elle se dévoile en 20 secondes."))],
       bloc("Appliquer à", segments(choix, portee, (v) => { portee = v; dessinerPanneau(); })),
@@ -353,6 +355,23 @@ export function creerEditeur(el, etat) {
       glissable(b, { fantome: () => d.cloneNode(true), bouge: (x, y) => viser(x, y, ".page[data-item]"), fin: (x, y, annule) => { const v = vise, c = cibleVisee(); finVisee(); if (!annule && v) ajouterModele(p, c ?? undefined); } });
       return b;
     }))])];
+  }
+  let cherche = "", trouvees = [], recherche = null;
+  function panImage() {
+    const champR = h("input", { type: "search", placeholder: "Tour Eiffel, chaton, guitare…", "aria-label": "Chercher une image", value: cherche, oninput: () => { cherche = champR.value; lier(); } });
+    const statut = h("p", { role: "status" }), grille = h("div.trouvees"), liens = h("div.ligne");
+    const montrer = () => mettre(grille, trouvees.map((i) => h("button", { title: [i.titre, i.credit].filter(Boolean).join(" · "), "aria-label": "Ajouter l'image " + i.titre, onclick: () => poserImage(() => P.importerImage(i)) }, h("img", { src: i.url, alt: "", loading: "lazy" }))));
+    const lier = () => { const q = encodeURIComponent(cherche.trim()); mettre(liens, [["Google Images", "https://www.google.com/search?udm=2&q="], ["Wikimedia Commons", "https://commons.wikimedia.org/w/index.php?ns6=1&search="], ["Pexels", "https://www.pexels.com/fr-fr/chercher/"]].map(([n, u]) => (q ? h("a.bouton", { href: u + q, target: "_blank", rel: "noopener" }, n) : h("button", { type: "button", disabled: true }, n)))); };
+    const ici = [h("form.rang", { onsubmit: async (ev) => {
+      ev.preventDefault(); if (!cherche.trim()) return;
+      recherche?.abort(); const moi = (recherche = new AbortController()); statut.textContent = "Recherche…"; trouvees = []; montrer();
+      try { const r = await P.chercherImages(cherche.trim(), moi.signal); if (moi !== recherche) return; trouvees = r; montrer(); statut.textContent = r.length ? "Clique sur une image pour l'ajouter." : "Aucune image trouvée. Essaie d'autres mots."; }
+      catch (e) { if (moi === recherche) statut.textContent = "La recherche a échoué. Vérifie ta connexion et réessaie."; }
+    } }, champR, h("button.primaire", null, "Chercher")), statut, grille];
+    const coller = h("div.coller", { contentEditable: "true", role: "textbox", "aria-label": "Colle une image ici", oninput: () => mettre(coller), onpaste: (ev) => { if (![...ev.clipboardData.files].some((f) => f.type.startsWith("image/"))) { ev.preventDefault(); dire("Il n'y a pas d'image à coller. Utilise « Copier l'image », pas « Copier le lien »."); } } });
+    const ailleurs = [champR, liens, h("ol.etapes", null, ["Écris ce que tu cherches et ouvre un des sites.", "Sur l'image choisie, fais « Copier l'image » (clic droit, ou appui long au téléphone).", "Reviens ici et colle-la dans le cadre."].map((t) => h("li", null, t))), coller];
+    lier(); if (P.rechercheImages) montrer();
+    return [h("h2", null, "Chercher sur Internet"), P.rechercheImages ? ici : ailleurs, h("h2", null, "Depuis cet appareil"), h("button", { onclick: () => fichier.click() }, icone("image"), "Choisir un fichier")];
   }
   function panStickers() { return [h("p", null, "Clique pour poser le sticker, puis glisse-le où tu veux."), h("div.stickers", null, STICKERS.map((t) => h("button", { "aria-label": "Sticker " + t, onclick: () => ajouterLibre({ genre: "emoji", t, taille: 24 }, 82, 24) }, t)))]; }
   function panElement() {
@@ -388,8 +407,8 @@ export function creerEditeur(el, etat) {
   function dessinerPanneau() {
     if (onglet === "element" && !libreDe()) onglet = "contenu";
     const jeu = jeuDe(), item = itemDe(), haut = panneau.scrollTop, meme = panneau.dataset.o === onglet + choisi.jeu + choisi.item;
-    mettre(onglets, [onglet === "element" && ["element", "Élément"], ["contenu", !jeu ? "Soirée" : "Contenu"], ["style", "Style"], ["ajouter", "Ajouter"], ["claude", "Claude"]].filter(Boolean).map(([o, n]) => h("button", { role: "tab", "aria-selected": String(onglet === o || (o === "ajouter" && onglet === "stickers")), onclick: () => ouvrirOnglet(o) }, n)));
-    mettre(panneau, [{ contenu: () => (item ? panItem(jeu, item) : jeu ? panJeu(jeu) : panAccueil()), style: panStyle, ajouter: panAjouter, stickers: panStickers, element: panElement, claude: panClaude }[onglet]()]);
+    mettre(onglets, [onglet === "element" && ["element", "Élément"], ["contenu", !jeu ? "Soirée" : "Contenu"], ["style", "Style"], ["ajouter", "Ajouter"], ["claude", "Claude"]].filter(Boolean).map(([o, n]) => h("button", { role: "tab", "aria-selected": String(onglet === o || (o === "ajouter" && ["stickers", "image"].includes(onglet))), onclick: () => ouvrirOnglet(o) }, n)));
+    mettre(panneau, [{ contenu: () => (item ? panItem(jeu, item) : jeu ? panJeu(jeu) : panAccueil()), style: panStyle, ajouter: panAjouter, stickers: panStickers, image: panImage, element: panElement, claude: panClaude }[onglet]()]);
     panneau.dataset.o = onglet + choisi.jeu + choisi.item; panneau.scrollTop = meme ? haut : 0;
   }
   function dessinerTout() {

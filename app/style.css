@@ -265,3 +265,6 @@ body[data-page=tv]{overflow:hidden;background:#000}
 .effets i{position:absolute;top:-8cqh;width:var(--t);height:var(--t);border-radius:50%;animation:tombe 3s ease-in both}
 @keyframes tombe{to{transform:translate(5cqh,118cqh)}}
 @media(prefers-reduced-motion:reduce){.tv *{animation-duration:.01s!important;animation-delay:0s!important}}
+.trouvees{display:grid;grid-template-columns:1fr 1fr;gap:8px}.trouvees:empty{display:none}.trouvees button{min-height:0;padding:0;border-radius:10px;overflow:hidden;aspect-ratio:4/3}.trouvees img{width:100%;height:100%;object-fit:cover}.trouvees button:hover:not(:disabled){box-shadow:0 0 0 3px var(--brique)}
+.etapes{list-style:decimal;padding-inline-start:22px;display:grid;gap:4px}
+.coller{display:grid;place-items:center;min-height:104px;padding:12px;border:2px dashed #c9a98f;border-radius:14px;background:var(--clair);caret-color:transparent;text-align:center;cursor:text}.coller:empty::before{content:"Clique ici, puis colle l'image";color:var(--gris)}.coller:focus{border-color:var(--brique);border-style:solid;outline:0}

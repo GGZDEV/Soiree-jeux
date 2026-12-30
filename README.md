@@ -19,7 +19,7 @@ La carte est dessinée par `carte.js` à partir de `donnees/monde.json` : contou
 
 Les MP3 du blind test sont gardés dans le navigateur (IndexedDB) : l'écran TV doit être ouvert dans celui où ils ont été ajoutés. À remplacer par un stockage serveur dans `plateforme.js`.
 
-Tests : `node test/regles.mjs`, `node test/app.mjs`, `node test/jeux.mjs` et `node test/atelier.mjs`.
+Tests : `node test/regles.mjs`, `node test/app.mjs`, `node test/jeux.mjs`, `node test/atelier.mjs` et `node test/images.mjs`.
 
 ## Prototype serveur : `src/` et `public/`
 

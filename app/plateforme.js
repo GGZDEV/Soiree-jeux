@@ -68,6 +68,25 @@ export async function envoyerMedia(fichier) {
     throw new Error(e.code === "quota_or_state" ? "L'espace de stockage est plein." : e.code === "unsupported_type" ? e.message : "L'envoi a échoué. Réessaie.");
   }
 }
+// --- Images d'Internet : Wikimedia Commons, libre et sans clé ---
+/** Une page hébergée dans Claude ne peut rien charger de l'extérieur : la recherche intégrée attend l'hébergement final. */
+export const rechercheImages = !window.claude;
+export async function chercherImages(texte, signal) {
+  const p = new URLSearchParams({ action: "query", format: "json", formatversion: "2", origin: "*", generator: "search", gsrnamespace: "6", gsrlimit: "24", gsrsearch: "filetype:bitmap " + texte, prop: "imageinfo", iiprop: "url|mime|extmetadata", iiurlwidth: "1280", iiextmetadatafilter: "Artist|LicenseShortName" });
+  const r = await fetch("https://commons.wikimedia.org/w/api.php?" + p, { signal });
+  if (!r.ok) throw new Error("La recherche a échoué. Réessaie.");
+  const brut = (v) => new DOMParser().parseFromString(v ?? "", "text/html").body.textContent.trim().slice(0, 80);
+  return ((await r.json()).query?.pages ?? []).sort((a, b) => a.index - b.index).flatMap((x) => {
+    const i = x.imageinfo?.[0]; if (!i?.thumburl || !/^image\/(jpeg|png|webp)$/.test(i.mime)) return [];
+    return { titre: x.title.replace(/^[^:]+:|\.\w+$/g, ""), url: i.thumburl, credit: [brut(i.extmetadata?.Artist?.value), brut(i.extmetadata?.LicenseShortName?.value)].filter(Boolean).join(", ") };
+  });
+}
+export async function importerImage(image) {
+  const r = await fetch(image.url).catch(() => null);
+  if (!r?.ok) throw new Error("Cette image n'a pas pu être récupérée. Essaie une autre.");
+  const b = await r.blob();
+  return Object.assign(await envoyerMedia(new File([b], "image", { type: b.type })), image.credit ? { credit: image.credit } : {});
+}
 async function reduire(fichier) {
   let image;
   try { image = await createImageBitmap(fichier); } catch { throw new Error("Cette image ne peut pas être lue. Essaie en JPEG ou PNG."); }
