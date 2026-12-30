@@ -54,6 +54,10 @@ const f = fausse.items[0], sf = { faux: { [a]: "Le chardon", [b]: "Le loup", [c]
 assert.equal(J.propositions(f, sf).length, 3);
 assert.deepEqual(J.pointsItem(fausse, f, sf), { [a]: 4 });
 assert.deepEqual(J.pointsItem(fausse, f, { ...sf, votes: { [a]: a } }), {}); // pas de vote pour soi
+{ // Les trois fausses réponses du maître du jeu : proposées au vote, sans auteur ni points
+  const sm = { faux: { maitre1: "Le cerf", maitre2: "Le loup", maitre3: "L'aigle" }, votes: { [a]: "vrai", [b]: "maitre1" } };
+  assert.equal(J.propositions(f, sm).length, 4); assert.deepEqual(J.pointsItem(fausse, f, sm), { [a]: 2 });
+}
 assert.deepEqual(J.pointsItem(blind, blind.items[0], { [a]: { t: true, a: true }, [b]: { a: true }, [c]: {} }), { [a]: 2, [b]: 1 });
 // La TV ne doit rien savoir avant la révélation
 const p2 = { ...J.nouvellePartie(), saisies: { [f.id]: sf, [famille.items[0].id]: { ouvertes: [0], main: "a" }, [carte.items[0].id]: { [a]: ny } } };
