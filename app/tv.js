@@ -36,6 +36,8 @@ function media(v, muet) {
   }
   return h("figure.media." + v.effet, null, cadre);
 }
+const equipes = (v) => h("div.manche", null, v.equipes.map((e) => h("div.camp" + (e.main ? ".main" : "") + (v.type === "question" && e.erreurs >= 3 ? ".out" : ""), null, h("span", null, e.nom),
+  h("strong.croix", { "aria-label": e.erreurs + " erreurs" }, [0, 1, 2].map((i) => h(i < e.erreurs ? "i.oui" : "i", null, "✕"))), h("b", null, String(e.total)))));
 const panneau = (v) => h("ol.panneau", { style: { "--n": Math.ceil(v.panneau.length / 2) }, "data-long": v.panneau.length > 4 ? "" : null }, v.panneau.map((r, i) =>
   h("li.lame" + (r ? (r.tard ? ".tard" : ".bonne") : ".fermee"), null, h("i", null, String(i + 1)), h("span", c(v, `reponses.${i}.t`, "Réponse " + (i + 1)), r?.t ?? ""), h("b", c(v, `reponses.${i}.p`, "0"), r ? String(r.p ?? "") : ""))));
 function mappe(v) {
@@ -65,15 +67,14 @@ const CONTENU = {
       v.cible != null && h("p.reponse", null, h("span", c(v, "reponse", "Poids"), v.cible)),
       v.choix && h("ol.choix", null, v.choix.map((t, i) => h("li.lame" + (v.marque === i ? ".marque" : ""), null, lettre(v, i, LETTRES[i]), h("span", c(v, "choix." + i, "Choix " + LETTRES[i]), t)))),
       v.elements && h("ol.choix", null, v.elements.map((e) => h("li.lame", null, h("b", null, e.lettre), h("span", c(v, `elements.${e.bon}.t`, "Élément"), e.t)))),
-      v.panneau && panneau(v),
-      v.panneau && !v.edition && h("div.manche", null, h("span", null, v.vol ? "Vol possible !" : v.main ? "La main : " + v.main : v.enjeu), h("strong.croix", { "aria-label": v.erreurs + " erreurs" }, [0, 1, 2].map((i) => h(i < v.erreurs ? "i.oui" : "i", null, "✕"))), h("b", null, String(v.total)))];
+      v.panneau && panneau(v), v.equipes && !v.edition && equipes(v)];
   },
   reponse(v, muet) {
     if (v.genre === "pub") return [reponse(v), note(v), gagnants(v)];
     if (v.genre === "blind") return [media(v, muet), h("p.reponse." + taille(v.reponse), null, h("span", c(v, "titre", "Titre du morceau"), v.reponse)), la(v, v.artiste) && h("p.regle", c(v, "artiste", "Artiste"), v.artiste), note(v), gagnants(v)];
     return [v.carte ? mappe(v) : media(v, muet), question(v),
       reponse(v, v.genre === "carte" ? "lieu.nom" : "reponse"),
-      v.panneau && panneau(v),
+      v.panneau && panneau(v), v.equipes && !v.edition && equipes(v),
       v.props && h("ol.choix.props.verdict", { "data-n": v.props.length > 5 ? "" : null }, v.props.map((p) => h("li.lame" + (p.vrai ? ".bonne" : ""), null, h("b", null, p.lettre), h("span", null, p.t), h("em", null, p.vrai ? "la vraie" : p.auteur, p.votes.length ? h("small", null, "votes : " + p.votes.join(", ")) : null)))),
       v.choix && h("ol.choix", null, v.choix.map((t, i) => h("li.lame" + (i === v.bonne ? ".bonne" : ".fausse"), null, lettre(v, i, LETTRES[i]), h("span", c(v, "choix." + i, "Choix " + LETTRES[i]), t)))),
       v.solution && h("ol.choix.suite", null, v.solution.map((e, i) => h("li.lame", { style: { "animation-delay": 0.3 + i * 0.45 + "s" } }, h("b", null, e.lettre), h("span", c(v, `elements.${i}.t`, "Élément"), e.t), la(v, e.v) && h("em", c(v, `elements.${i}.v`, "Valeur"), e.v)))),
@@ -144,7 +145,8 @@ export function creerTv(el, { muet = false, surAudio = () => {} } = {}) {
       if (ancien && nouveau && (ancien === nouveau || (meme && ancien.className === nouveau.className && src(ancien) === src(nouveau)))) { while (ancien.nextSibling) ancien.nextSibling.remove(); scene.append(...contenu.slice(1)); }
       else mettre(scene, contenu);
       if (meme) {
-        if (v.erreurs > avant.erreurs) { son("buzzer"); plateau.faute(); const x = h("div.faute", { "aria-hidden": "true" }, "✕".repeat(v.erreurs)); el.append(x); setTimeout(() => x.remove(), 1300); }
+        const fautif = v.equipes?.find((e, i) => e.erreurs > (avant.equipes?.[i]?.erreurs ?? 0));
+        if (fautif) { son("buzzer"); plateau.faute(); const x = h("div.faute", { "aria-hidden": "true" }, "✕".repeat(fautif.erreurs)); el.append(x); setTimeout(() => x.remove(), 1300); }
         else if (v.panneau && avant.panneau && v.panneau.filter(Boolean).length > avant.panneau.filter(Boolean).length) son("ding");
         return;
       }

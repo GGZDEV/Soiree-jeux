@@ -16,12 +16,15 @@ const tv = await page("#tv", 1280, 720), tel = await page("#telecommande", 390, 
 await tv.click("#activer"); await texte(tel, ".lien", "TV reliée"); await tel.click(".carte >> text=Ouvrir");
 const plan = tel.locator("[aria-label='Aller à une étape']"), vers = async (t) => plan.selectOption(await plan.locator("option", { hasText: t }).first().getAttribute("value"));
 const suivant = () => tel.click(".barre .primaire"), clic = (sel) => tel.click(sel), pause = () => tv.waitForTimeout(900);
-// Famille en or : camps 1 et 3 contre 2, trois erreurs, vol réussi
-await vers("emporte"); await texte(tv, ".panneau", "1"); assert(!(await tv.textContent("#ecran")).includes("serviette"));
-await clic("[aria-label='Qui a la main ?'] button >> nth=0"); await texte(tv, ".manche", "La main : Équipe rouge, Équipe verte");
-await clic(".cachees button >> nth=0"); await texte(tv, ".panneau .bonne", "Une serviette"); await texte(tv, ".manche > b", "34");
-for (let i = 0; i < 3; i++) await clic("button.danger"); await texte(tv, ".manche", "Vol possible"); await pause(); await photo(tv, "tv-famille"); await photo(tel, "tel-famille", { fullPage: true }); await debord(tel, "famille");
-await clic("text=Vol réussi"); await suivant(); await texte(tv, ".tard", "Un parasol"); await texte(tv, ".joueur", "Équipe bleue+3"); await pause(); await photo(tv, "tv-famille-fin");
+// Famille en or : camps 1 et 3 contre 2, la main passe à chaque erreur
+await vers("emporte"); await texte(tv, ".panneau", "1"); assert(!(await tv.textContent("#ecran")).includes("serviette")); assert(await tel.isDisabled(".cachees button >> nth=0"));
+await clic("[aria-label='Qui a la main ?'] button >> nth=0"); await texte(tv, ".camp.main", "Équipe rouge, Équipe verte");
+await clic(".cachees button >> nth=0"); await texte(tv, ".panneau .bonne", "Une serviette"); await texte(tv, ".camp.main > b", "34");
+await clic("button.danger"); await texte(tv, ".camp.main", "Équipe bleue"); await clic(".cachees button >> nth=1"); await clic(".cachees button >> nth=3"); await texte(tv, ".camp.main > b", "37");
+for (let i = 0; i < 4; i++) await clic("button.danger"); await texte(tv, ".camp.out", "Équipe rouge"); await texte(tv, ".camp.main", "Équipe bleue");
+await tv.waitForTimeout(1500); await photo(tv, "tv-famille"); await photo(tel, "tel-famille", { fullPage: true }); await debord(tel, "famille");
+await clic("button.danger"); await texte(tel, "#telecommande", "Les deux équipes sont éliminées"); assert(await tel.isDisabled("button.danger"));
+await suivant(); await texte(tv, ".tard", "Un parasol"); await texte(tv, ".joueur", "Équipe bleue+3"); await pause(); await photo(tv, "tv-famille-fin");
 // Carte
 await vers("Liberté"); await texte(tv, "#ecran", "Où se trouve"); assert(!(await tv.textContent("#ecran")).includes("New York"));
 await tel.fill("#telecommande [type=search]", "montreal"); await clic(".villes button >> nth=0"); await texte(tel, ".joueurbtn", "km");

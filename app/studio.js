@@ -258,7 +258,7 @@ export function creerEditeur(el, etat) {
   const reglagesJeu = (jeu) => [
     jeu.type === "proche" && h("div.deux", null, bloc("Variante", segments(Object.fromEntries(Object.entries(J.VARIANTES).map(([k, v]) => [k, { classique: "Libre", calories: "Calories", poids: "Poids" }[k]])), jeu.variante, (v) => { jeu.variante = v; jeu.unite = J.VARIANTES[v].unite; refaire(); })), champ("Unité", texte(jeu, "unite", { ph: "kg, km, €…", max: 12 }))),
     jeu.type !== "libre" && h("div.deux", null, champ({ ordre: "Points par élément", famille: "Points de la manche", carte: "Multiplicateur", fausse: "Trouver la vraie", blind: "Pour le titre" }[jeu.type] ?? "Points", numerique(jeu, "points", { vide: 0 })), !["quiz", "famille"].includes(jeu.type) && champ({ ordre: "Bonus sans faute", carte: "Bonus au plus proche", fausse: "Par joueur piégé", blind: "Pour l'artiste" }[jeu.type] ?? "Bonus si exact", numerique(jeu, "bonus", { vide: 0 })), champ("Chrono (s)", numerique(jeu, "chrono", { vide: 0, ph: "30" }))),
-    jeu.type === "famille" && bloc("Comptage", segments({ fixe: "Points fixes", panel: "Points du panel" }, jeu.bareme, (v) => { jeu.bareme = v; refaire(); }), h("small", null, "Les points du panel montent vite à 80 ou 100.")),
+    jeu.type === "famille" && h("small", null, "Ils vont à l'équipe qui a cumulé le plus de points du panel dans la manche."),
     jeu.type === "carte" && h("div.deux", null, champ("3 points (km)", numerique(jeu, "d3", { vide: 0 })), champ("2 points (km)", numerique(jeu, "d2", { vide: 0 })), champ("1 point (km)", numerique(jeu, "d1", { vide: 0 }))),
   ];
   function panImageItem(jeu, item) {
