@@ -2,23 +2,28 @@
 
 Site pour préparer et animer des soirées jeux en famille : un écran TV, une télécommande sur téléphone et, bientôt, une interface de création.
 
-État actuel : étape 1, page de test (liaison TV et téléphone, synchronisation, son MP3).
+## L'application : `app/`
 
-## Pages
+Sans étape de build. Trois interfaces dans une page : création (`#creation`, `#soiree-<id>`), écran TV (`#tv`), télécommande (`#telecommande`).
 
-- `/tv` : écran des joueurs. Écrit en ES5 pour les navigateurs de TV anciens.
-- `/remote` : télécommande du maître du jeu.
+- `jeux.js` : modèle, points, déroulé et `vueTv()`, qui décide de ce que la TV affiche. Aucune dépendance au navigateur.
+- `plateforme.js` : stockage, temps réel, médias et génération. Seul fichier lié à l'hébergement (artefact Claude aujourd'hui, simulation locale en développement).
+- `admin.js`, `telecommande.js`, `tv.js`, `sons.js` : les interfaces.
 
-## Fonctionnement
+Jeux : Au plus proche (classique, calories, poids), Culture générale, Le bon ordre, Écran libre. À venir : Une famille en or, Retrouve où c'est, La fausse réponse, Blind test.
 
-Un Worker Cloudflare sert le site. Chaque partie est un Durable Object (`src/room.ts`) qui garde l'état et le diffuse par WebSocket. `viewFor()` décide de ce que chaque écran reçoit : la TV n'a la réponse qu'à la révélation. Une partie de test est effacée après 7 jours sans activité.
+Tests : `node test/regles.mjs` et `node test/app.mjs`.
+
+## Prototype serveur : `src/` et `public/`
+
+Page de test pour Cloudflare Workers : liaison par code, WebSocket, envoi et lecture de MP3 sur la TV. L'application n'y est pas encore branchée.
 
 ## Commandes
 
 ```
 npm install
 npm run dev      # site local sur http://localhost:8787
-npm test         # test complet, avec le site local lancé (demande Playwright)
+npm test         # test du prototype serveur, avec le site local lancé (demande Playwright)
 npm run check    # types, et compatibilité ES5 de la page TV
 npm run deploy   # mise en ligne
 ```
