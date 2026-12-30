@@ -22,7 +22,7 @@ export const VARIANTES = {
 export const EFFETS = { aucun: "Aucun", flou: "Floue, puis nette", zoom: "Très zoomée, puis entière", cases: "Cachée par des cases" };
 const REGLES = {
   quiz: "Écoute bien la question…", ordre: "Remets tout dans le bon ordre !", famille: "Trouve les réponses les plus données par le panel. Une erreur passe la main, trois erreurs éliminent de la manche.",
-  carte: "Regarde la photo et dis où c'est. Plus tu es près, plus tu marques.", fausse: "Écris une fausse réponse crédible, puis trouve la vraie.", blind: "Écoute, et trouve le titre et l'artiste.", pub: "Regarde bien la pub. Elle s'arrête juste avant la marque !",
+  carte: "Regarde la photo et dis où c'est. Plus tu es près, plus tu marques.", fausse: "Une seule réponse est vraie. Trouve-la parmi les fausses.", blind: "Écoute, et trouve le titre et l'artiste.", pub: "Regarde bien la pub. Elle s'arrête juste avant la marque !",
 };
 
 export const nouveauJoueur = (nom, i) => ({ id: uid(), nom, couleur: COULEURS[i % COULEURS.length] });
@@ -143,6 +143,8 @@ export function distance(a, b) {
 export const ecrireKm = (km) => (km < 1 ? "moins de 1" : ecrire(km < 10 ? Math.round(km * 10) / 10 : Math.round(km))) + "\u00a0km";
 
 // --- La fausse réponse ---
+/** Auteurs des trois fausses réponses écrites par le maître du jeu : elles ne rapportent de points à personne. */
+export const MAITRE = ["maitre1", "maitre2", "maitre3"];
 /** Les propositions dans un ordre mélangé stable. `cle` vaut « vrai » ou l'identifiant de l'auteur. */
 export function propositions(item, s = {}) {
   const liste = [{ cle: "vrai", t: item.reponse }, ...Object.entries(s.faux ?? {}).filter(([, t]) => t.trim()).map(([cle, t]) => ({ cle, t: t.trim() }))];
@@ -191,7 +193,7 @@ export function pointsItem(jeu, item, saisies = {}) {
   if (jeu.type === "fausse") {
     const props = propositions(item, saisies).map((p) => p.cle);
     for (const [id, cle] of Object.entries(saisies.votes ?? {})) {
-      if (!props.includes(cle) || cle === id) continue;
+      if (!props.includes(cle) || cle === id || MAITRE.includes(cle)) continue;
       const qui = cle === "vrai" ? id : cle;
       pts[qui] = (pts[qui] ?? 0) + (cle === "vrai" ? pointsJeu : bonus);
     }

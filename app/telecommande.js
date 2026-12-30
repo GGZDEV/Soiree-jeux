@@ -1,12 +1,12 @@
 import { h, mettre, pluriel } from "./dom.js";
 import * as P from "./plateforme.js";
 import { creerTv } from "./tv.js";
-import { etapes, position, nouvellePartie, classement, reponseTexte, vueTv, nombre, pointsItem, nouveauJoueur, camps, nomCamp, manche, jouerManche, gagnantsManche, CAMPS, ERREURS_MAX, propositions, distance, ecrireKm } from "./jeux.js";
+import { etapes, position, nouvellePartie, classement, reponseTexte, vueTv, nombre, pointsItem, nouveauJoueur, camps, nomCamp, manche, jouerManche, gagnantsManche, CAMPS, ERREURS_MAX, propositions, MAITRE, distance, ecrireKm } from "./jeux.js";
 import { creerCarte, creerRecherche } from "./carte.js";
 import { couleurDe } from "./styles.js";
 
 export function creerTelecommande(el, etat) {
-  let partie = null, id = null, tv = null, quitter = () => {}, signature = "", choixForce = false, aConfirmer = "", carte = null, pointe = null;
+  let partie = null, id = null, tv = null, quitter = () => {}, signature = "", choixForce = false, aConfirmer = "", carte = null, pointe = null, fauxJoueurs = false;
   const erreur = h("p.erreur", { role: "alert" });
   const lien = h("span.lien"), titre = h("strong"), ecran = h("div"), apercu = h("details.apercu", null, h("summary", null, "Voir l'écran TV ici"), ecran);
   const actuel = h("section"), saisie = h("section"), scores = h("section"), effets = h("section"), plan = h("section"), choix = h("section"), barre = h("nav.barre");
@@ -114,7 +114,10 @@ export function creerTelecommande(el, etat) {
     },
     fausse(s, { item, type }) {
       const d = partie.saisies[item.id] ?? {};
-      if (type === "question") return mettre(saisie, h("h2", null, "Fausses réponses"), h("p", null, "Recopie ce que chacun a écrit. Rien ne s'affiche avant le vote."), besoin(s), s.joueurs.map((j) => h("label.saisie.haute", { style: { "--j": j.couleur } }, h("span", null, j.nom), h("input", { value: d.faux?.[j.id] ?? "", autocomplete: "off", maxLength: 80, oninput: (ev) => { (donnees(item).faux ??= {})[j.id] = ev.target.value; sauver(); } }))));
+      const champ = (cle, nom, couleur) => h("label.saisie.haute", { style: { "--j": couleur } }, h("span", null, nom), h("input", { value: d.faux?.[cle] ?? "", autocomplete: "off", maxLength: 80, oninput: (ev) => { (donnees(item).faux ??= {})[cle] = ev.target.value; sauver(); } }));
+      if (type === "question") return mettre(saisie, h("h2", null, "Fausses réponses"), h("p", null, "Écris jusqu'à trois fausses réponses. Elles s'affichent au vote, mélangées à la vraie."),
+        MAITRE.map((cle, i) => champ(cle, `Fausse réponse ${i + 1}`, couleurDe("fausse"))),
+        s.joueurs.length > 0 && h("details", { open: fauxJoueurs || s.joueurs.some((j) => d.faux?.[j.id]?.trim()), ontoggle: (ev) => { fauxJoueurs = ev.target.open; } }, h("summary", null, "Réponses inventées par les joueurs"), s.joueurs.map((j) => champ(j.id, j.nom, j.couleur))));
       const props = propositions(item, d);
       mettre(saisie, h("h2", null, "Qui vote quoi ?"), h("ol.legende", null, props.map((p) => h("li", null, h("b", null, p.lettre + ". "), p.t, h("small", null, p.cle === "vrai" ? " la vraie" : " " + (s.joueurs.find((j) => j.id === p.cle)?.nom ?? ""))))),
         s.joueurs.map((j) => h("div.vote", { style: { "--j": j.couleur } }, h("span", null, j.nom), h("div.lettres", null, props.map((p) => h("button", { disabled: p.cle === j.id, "aria-label": `${j.nom} vote ${p.lettre}`, "aria-pressed": String(d.votes?.[j.id] === p.cle), onclick: () => { const v = (donnees(item).votes ??= {}); if (v[j.id] === p.cle) delete v[j.id]; else v[j.id] = p.cle; sauver(); } }, p.lettre))))));

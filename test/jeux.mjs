@@ -34,8 +34,9 @@ const m = await tel.locator(".monde canvas").boundingBox(); await tel.locator(".
 await tel.waitForFunction(() => document.querySelectorAll(".joueurbtn small").length === 3); await photo(tel, "tel-carte", { fullPage: true }); await debord(tel, "carte");
 await suivant(); await texte(tv, ".reponse", "New York"); await texte(tv, ".resultats", "km"); await tv.waitForTimeout(1500); await photo(tv, "tv-carte");
 // Fausse réponse
-await vers("animal national"); for (const [i, t] of ["Le chardon", "Le cerf", "Le monstre du Loch Ness"].entries()) await tel.locator(".saisie.haute input").nth(i).fill(t);
-assert(!(await tv.textContent("#ecran")).includes("cerf")); await suivant(); await texte(tv, ".props", "La licorne"); await texte(tv, ".props", "Le cerf"); assert(!(await tv.textContent("#ecran")).includes("vraie")); await pause(); await photo(tv, "tv-vote");
+await vers("animal national"); assert.equal(await tel.locator(".saisie.haute input:visible").count(), 3); for (const [i, t] of ["Le lion", "Le corbeau", "L'aigle"].entries()) await tel.fill(`.saisie.haute:has-text("Fausse réponse ${i + 1}") input`, t);
+await photo(tel, "tel-fausse", { fullPage: true }); await debord(tel, "fausse réponse"); await clic("text=Réponses inventées par les joueurs"); for (const [i, t] of ["Le chardon", "Le cerf", "Le monstre du Loch Ness"].entries()) await tel.locator("details .saisie.haute input").nth(i).fill(t);
+assert(!(await tv.textContent("#ecran")).includes("cerf")); await suivant(); await texte(tv, ".props", "La licorne"); await texte(tv, ".props", "Le cerf"); for (const t of ["Le lion", "Le corbeau", "L'aigle"]) await texte(tv, ".props", t); assert(!(await tv.textContent("#ecran")).includes("vraie")); await pause(); await photo(tv, "tv-vote");
 const lettre = async (t) => (await tel.locator(".legende li", { hasText: t }).textContent())[0];
 await clic(`[aria-label='Équipe rouge vote ${await lettre("licorne")}']`); await clic(`[aria-label='Équipe bleue vote ${await lettre("chardon")}']`); assert(await tel.isDisabled(`[aria-label='Équipe rouge vote ${await lettre("chardon")}']`)); await photo(tel, "tel-vote", { fullPage: true });
 await suivant(); await texte(tv, ".bonne", "La licorne"); await texte(tv, ".joueur", "Équipe rouge+3"); await pause(); await photo(tv, "tv-fausse");
