@@ -120,7 +120,7 @@ export function creerTv(el, { muet = false, surAudio = () => {} } = {}) {
   function annoncerGains(liste) {
     el.querySelector(".gains")?.remove();
     const n = h("div.gains", { role: "status" }, h("ul", null, liste.map((g) => h("li", { style: { "--j": g.couleur } }, h("span", null, g.nom), " gagne ", h("b", null, pluriel(g.points, "point"))))));
-    el.append(n); setTimeout(() => n.remove(), 1200); // 0,2 s d'entrée puis une seconde pleine
+    el.append(n); setTimeout(() => n.remove(), 2300); // 0,3 s d'entrée puis deux secondes pleines
   }
   return {
     /** Annonce au milieu de l'écran les points gagnés depuis le dernier appel. À l'ouverture d'une partie, on note les scores sans rien annoncer. */
@@ -130,7 +130,7 @@ export function creerTv(el, { muet = false, surAudio = () => {} } = {}) {
       const liste = gains(connus, lignes);
       if (!liste.length) { connus = lignes; return; }
       // Regroupe les appuis rapprochés, et laisse d'abord voir la réponse qui vient d'arriver (plus longtemps si un nombre défile).
-      const delai = Math.max(400, arrivee + (vue?.type === "reponse" ? (vue.compte ? 2300 : 1000) : 0) - performance.now());
+      const delai = Math.max(400, arrivee + (vue?.type === "reponse" ? (vue.compte ? 3200 : 1500) : 0) - performance.now());
       attente = setTimeout(() => { if (vue?.type === "noir") return; connus = lignes; annoncerGains(liste); }, delai);
     },
     /** Oblige le prochain montrer() à tout redessiner. */
