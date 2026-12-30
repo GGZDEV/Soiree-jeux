@@ -42,7 +42,7 @@ const suivant = () => tel.click(".barre .primaire");
 await suivant(); await texte(tv, "#ecran", "Culture générale"); await suivant(); await texte(tv, "#ecran", "Canberra");
 await tv.waitForTimeout(500); await photo(tv, "tv-question");
 assert.equal(await tv.locator(".bonne").count(), 0); await texte(tel, ".secret", "B. Canberra");
-await tel.click(".joueurbtn:has-text('bleue')"); await photo(tel, "tel-question", { fullPage: true }); await debord(tel, "télécommande");
+await tel.click(".joueurbtn:has-text('bleue')"); assert.equal(await tel.locator("#telecommande form, .q, [aria-label='Aller à une étape']").count(), 0); await photo(tel, "tel-question", { fullPage: true }); await debord(tel, "télécommande");
 await tel.click("text=/^Chrono/"); await tv.waitForSelector(".chrono:not([hidden])");
 await suivant(); await texte(tv, ".bonne", "Canberra"); await texte(tv, ".joueur", "+1");
 await texte(tv, ".gains", "Équipe bleue gagne 1 point"); await tv.waitForTimeout(250); await photo(tv, "tv-gains"); await tv.waitForSelector(".gains", { state: "detached", timeout: 1500 });
@@ -58,7 +58,8 @@ for (let i = 0; i < 2; i++) await tel.click("[aria-label='Ajouter un point à É
 await texte(tv, ".gains", "Équipe rouge gagne 2 points"); await tel.click("[aria-label='Retirer un point à Équipe rouge']"); await tv.waitForTimeout(1500); assert.equal(await tv.locator(".gains").count(), 0);
 await tel.click("text=Scores à l'écran"); await texte(tv, "#ecran", "Les scores"); await tv.waitForTimeout(1500); await photo(tv, "tv-scores"); await tel.click("text=Reprendre");
 const plan = tel.locator("[aria-label='Aller à une étape']");
-const vers = async (t) => plan.selectOption(await plan.locator("option", { hasText: t }).first().getAttribute("value"));
+// « Aller à » n'existe que sur l'accueil.
+const vers = async (t) => { while (!(await plan.count())) await tel.click(".barre >> text=Retour"); await plan.selectOption(await plan.locator("option", { hasText: t }).first().getAttribute("value")); };
 await vers("qui pèse");
 await texte(tv, "#ecran", "2,3 kg").catch(async (e) => { console.log(await tv.textContent("#ecran"), "|", await tel.textContent("#telecommande section")); throw e; });
 await vers("plus ancien"); await texte(tv, "#ecran", "tour Eiffel");
