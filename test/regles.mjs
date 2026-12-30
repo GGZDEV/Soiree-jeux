@@ -60,4 +60,16 @@ assert.deepEqual(lus.map((l) => [l.q, l.reponses.length]), [["Question 1 : Citez
 assert.deepEqual(B.lireListe("quiz", "Capitale du Canada ? Ottawa ; Toronto ; Montréal"), [{ mode: "qcm", q: "Capitale du Canada ?", choix: ["Ottawa", "Toronto", "Montréal"], bonne: 0 }]);
 assert.deepEqual(B.lireListe("proche", "1. Combien d'os ? 206 os"), [{ q: "Combien d'os ?", reponse: "206" }]);
 assert.equal(J.ecrire(1969), "1969");
+// Images et pubs
+import { existsSync } from "node:fs";
+for (const [type, l] of Object.entries(banque)) for (const x of l) if (x.i?.[0]) {
+  assert(existsSync(new URL("../app/images/" + x.i[0], import.meta.url)), x.i[0]);
+  const { jeu, item } = B.convertir(type, x), so = { ...J.nouvelleSoiree(), jeux: [{ ...jeu, items: [item] }] };
+  const et = J.etapes(so), q = J.vueEtape(so, J.nouvellePartie(), et.find((e) => e.type === "question")), r = J.vueEtape(so, J.nouvellePartie(), et.find((e) => e.type === "reponse"));
+  assert.equal(!!q.media, type === "carte"); assert.equal(!!r.media, type !== "carte");
+}
+assert.equal(J.idYoutube("https://www.youtube.com/watch?feature=x&v=dQw4w9WgXcQ&t=3"), "dQw4w9WgXcQ"); assert.equal(J.idYoutube("https://youtu.be/dQw4w9WgXcQ?si=a"), "dQw4w9WgXcQ"); assert.equal(J.idYoutube("https://exemple.fr/dQw4w9WgXcQ"), null);
+const lp = { ...J.nouveauJeu("pub"), items: [J.nouvelElement("pub", { reponse: "Orangina", lien: "https://youtu.be/dQw4w9WgXcQ", coupe: 20, note: "Secouez-moi" })] }, sp = { ...J.nouvelleSoiree(), joueurs: s.joueurs, jeux: [lp] };
+assert(!/Orangina|Secouez/.test(JSON.stringify(J.vueEtape(sp, J.nouvellePartie(), J.etapes(sp).find((e) => e.type === "question")))));
+assert.deepEqual(J.pointsItem(lp, lp.items[0], { [a]: true, [b]: false }), { [a]: 1 });
 console.log("OK, banque de " + ids.size + " questions");

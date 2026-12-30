@@ -53,6 +53,7 @@ const SONS = {
   buzzer() { note(150, 0, 0.7, { type: "sawtooth", v: 0.22 }); note(143, 0, 0.7, { type: "sawtooth", v: 0.22 }); },
   bravo() { for (let i = 0; i < 150; i++) souffle(Math.random() * 2.4, 0.05, 0.25 * Math.random(), 900 + Math.random() * 1800); },
   passage() { note(300, 0, 0.22, { v: 0.12, vers: 900 }); },
+  roule() { note(1400, 0, 0.03, { type: "square", v: 0.03 }); },
   tic() { note(1000, 0, 0.06, { v: 0.1 }); },
 };
 export function jouer(nom) { if (actif()) SONS[nom]?.(); }

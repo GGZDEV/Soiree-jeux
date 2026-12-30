@@ -1,9 +1,12 @@
 """Assemble app/donnees/banque.json. Usage : python3 -I outils/banque.py <dossier des sources téléchargées>
 Sources attendues : matthieucrny_famille-en-or-game, AS0-69_famille-en-or, Baptiste44110_FamilleEnOr, oq (Zeuh/OpenQuizzDB)."""
-import json, re, glob, hashlib, sys, os, importlib.util
+import urllib.parse, json, re, glob, hashlib, sys, os, importlib.util
 ici = os.path.dirname(os.path.abspath(__file__)); src = sys.argv[1]
 sp = importlib.util.spec_from_file_location("contenus", ici + "/contenus.py"); C = importlib.util.module_from_spec(sp); sp.loader.exec_module(C)
-B = {k: [] for k in ("famille", "quiz", "proche", "ordre", "fausse", "carte", "blind")}; vus = set()
+def module(n):
+    sp = importlib.util.spec_from_file_location(n, f"{ici}/{n}.py"); m = importlib.util.module_from_spec(sp); sp.loader.exec_module(m); return m
+SOND, PLUS, ILLU = module("sondages").SONDAGES, module("proche").PROCHE, module("illustrations")
+B = {k: [] for k in ("famille", "quiz", "proche", "ordre", "fausse", "carte", "blind", "pub")}; vus = set()
 norm = lambda t: re.sub(r"[^a-z0-9]+", " ", t.lower().translate(str.maketrans("éèêëàâäîïôöùûüçœ", "eeeeaaaiioouuuco"))).strip()
 def ajoute(jeu, cat, d, cle=None):
     k = jeu + norm(cle or d.get("q") or d["titre"])
@@ -12,7 +15,7 @@ def ajoute(jeu, cat, d, cle=None):
 maj = lambda t: t[:1].upper() + t[1:]
 def fam(cat, q, r, s): ajoute("famille", cat, {"q": maj(q.strip().rstrip(".")), "r": [[maj(t), p] for t, p in r[:7]], "s": s})
 
-for cat, t in C.US.items():
+for cat, t in [*C.US.items(), *SOND.items()]:
     for l in C.lignes(t):
         q, r = l.split(" | "); fam(cat, q, [(m[1], int(m[2])) for m in re.finditer(r"(.+?) (\d+)(?:, |$)", r)], "sondage")
 s = open(src + "/Baptiste44110_FamilleEnOr/data.js").read()
@@ -62,6 +65,10 @@ for k, t in C.PROCHE.items():
         if cat == "Calories": ajoute("proche", cat, {"q": "Combien de kcal ? " + q, "v": nb(v), "u": u, "t": "calories"})
         elif u == "kg": ajoute("proche", cat, {"q": q, "v": nb(v), "u": u, "t": "poids"}, q + v)
         else: ajoute("proche", cat, {"q": ("En quelle année ? " if "année" in cat else "") + q, "v": nb(v), "u": ""})
+for cat, t in PLUS.items():
+    for l in C.lignes(t):
+        q, v, w, a = l.split("|"); cal = cat == "Calories"
+        ajoute("proche", cat, {"q": ("En quelle année ? " if "année" in cat else "Combien de kcal ? " if cal else "") + q, "v": nb(v), "u": "kcal" if cal else "", **({"t": "calories"} if cal else {}), **({"a": a} if a else {}), **({"w": w} if w else {})})
 for cat, t in C.ORDRE.items():
     for l in C.lignes(t):
         q, e = l.split(" | "); ajoute("ordre", cat, {"q": q, "e": [(x.split("=") + [""])[:2] for x in re.split(r", (?=[A-ZÉÀL])", e)]}, l)
@@ -71,8 +78,36 @@ for cat, t in C.CARTE.items():
     for l in C.lignes(t): q, n, la, lo = l.split("|"); ajoute("carte", cat, {"q": "Où se trouve" + ("nt " if q.startswith(("les ",)) else " ") + q + " ?", "l": [n, float(la), float(lo)]})
 for cat, t in C.BLIND.items():
     for l in C.lignes(t): ti, a = l.split("|"); ajoute("blind", cat, {"titre": ti, "artiste": a}, l)
+if os.path.exists(ici + "/pubs.json"):
+    for p in json.load(open(ici + "/pubs.json")): ajoute("pub", p["c"], {k: p[k] for k in ("titre", "yt", "d", "x", "a") if p.get(k) not in (None, "")}, p["titre"] + p["yt"])
+# Illustrations : l'article Wikipédia de chaque réponse, puis l'image déjà téléchargée par outils/images.py
+for jeu, l in B.items():
+    for x in l:
+        w = x.pop("w", None) or ILLU.titre(jeu, x)
+        if w: x["w"] = w
+json.dump({x["id"]: x["w"] for l in B.values() for x in l if "w" in x}, open(ici + "/titres.json", "w"), ensure_ascii=False, indent=0)
+lire = lambda n: json.load(open(f"{ici}/{n}.json")) if os.path.exists(f"{ici}/{n}.json") else {}
+images, commons, choisies = lire("images"), lire("commons") or {"fichiers": {}, "credits": {}}, lire("images-choisies")
+def illustration(t):
+    """[fichier livré avec le site ou "", crédit, chemin Wikimedia]. Sans fichier livré, l'image vient de Wikimedia quand l'hébergement le permet."""
+    n = choisies.get(t, commons["fichiers"].get(t, "")).replace("_", " ")
+    if not n or re.search(r"\.(tiff?|pdf|djvu|webm|ogv)$", n, re.I): return None
+    u = n.replace(" ", "_"); h = hashlib.md5(u.encode()).hexdigest(); q = urllib.parse.quote(u)
+    f = images[t]["f"] if t in images and images[t]["s"] == n else ""
+    return [f, re.sub("Public domain", "domaine public", re.sub(r"(?:Unknown author)+", "Auteur inconnu", commons["credits"].get(n, "Wikimedia Commons"))), *([] if f else [f"{h[0]}/{h[:2]}/{q}/960px-{q}" + (".png" if u.lower().endswith(".svg") else "")])]
+index = {}
+for l in B.values():
+    for x in l:
+        t = x.pop("w", None); i = t and illustration(t)
+        if i: x["i"] = i; index[t] = [t, *i]
+json.dump(sorted(index.values()), open(ici + "/../app/donnees/images.json", "w"), ensure_ascii=False, separators=(",", ":"))
+def propre(v):  # la source du quiz a perdu ses « œ » dans un mauvais encodage
+    if isinstance(v, str): return re.sub(r"[\x80-\x9f]", lambda m: bytes([ord(m[0])]).decode("cp1252", "ignore"), v)
+    return [propre(x) for x in v] if isinstance(v, list) else {k: propre(x) for k, x in v.items()} if isinstance(v, dict) else v
+B = propre(B)
 with open(ici + "/../app/donnees/banque.json", "w") as f:
     f.write("{\n" + ",\n".join(json.dumps(k) + ":[\n" + ",\n".join(json.dumps(x, ensure_ascii=False, separators=(",", ":")) for x in v) + "\n]" for k, v in B.items()) + "\n}\n")
+print("illustrées (dont livrées) :", {k: (sum("i" in x for x in v), sum(bool(x.get("i", [""])[0]) for x in v)) for k, v in B.items()})
 from collections import Counter
 for k, v in B.items(): print(k, len(v), dict(Counter(x["c"] for x in v)))
 print("vrais sondages :", sum(x["s"] == "sondage" for x in B["famille"]))

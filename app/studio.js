@@ -11,8 +11,8 @@ import { couleurDe } from "./styles.js";
 
 const champ = (nom, controle, aide) => h("label.champ", null, h("span", null, nom), controle, aide && h("small", null, aide));
 const bloc = (nom, ...contenu) => h("div.champ", null, h("span", null, nom), ...contenu);
-const TYPES = ["famille", "quiz", "proche", "ordre", "carte", "fausse", "blind", "libre"];
-const nomItem = (jeu, i, k) => i.titre || i.q || i.lieu?.nom || `${J.MOTS[jeu.type] ?? "Question"} ${k + 1}`;
+const TYPES = ["famille", "quiz", "proche", "ordre", "carte", "fausse", "blind", "pub", "libre"];
+const nomItem = (jeu, i, k) => i.titre || (jeu.type === "pub" && i.reponse) || i.q || i.lieu?.nom || `${J.MOTS[jeu.type] ?? "Question"} ${k + 1}`;
 
 /** Petit menu sous un bouton. `actions` : [nom, fonction, classe]. */
 export function ouvrirMenu(ancre, actions) {
@@ -148,10 +148,10 @@ export function creerEditeur(el, etat) {
           recherche, h("div.puces", null, ["", ...cats].map((c) => h("button", { "aria-pressed": String(c === cat), onclick: () => { cat = c; combien = 40; dessinerBanque(); } }, c || "Tout"))), compteur, listeEl]);
     if (onglet !== "libre") dessinerListe();
   }
-  const EXEMPLES = { famille: "Citez un animal qui fait peur\nLe serpent 30\nL'araignée 28\nLe requin 20", quiz: "Quelle est la capitale du Canada ? Ottawa ; Toronto ; Montréal ; Vancouver", proche: "Combien de pays sont membres de l'ONU ? 193", ordre: "Du plus petit au plus grand ; Souris ; Chat ; Lion ; Éléphant", fausse: "Que veut dire karaoké ? Orchestre vide", blind: "La Bohème ; Charles Aznavour" };
+  const EXEMPLES = { famille: "Citez un animal qui fait peur\nLe serpent 30\nL'araignée 28\nLe requin 20", quiz: "Quelle est la capitale du Canada ? Ottawa ; Toronto ; Montréal ; Vancouver", proche: "Combien de pays sont membres de l'ONU ? 193", ordre: "Du plus petit au plus grand ; Souris ; Chat ; Lion ; Éléphant", fausse: "Que veut dire karaoké ? Orchestre vide", blind: "La Bohème ; Charles Aznavour", pub: "Orangina ; https://www.youtube.com/watch?v=…" };
   function panColler() {
     const zone = h("textarea", { rows: 7, placeholder: EXEMPLES[onglet], "aria-label": "Liste à coller" }), bilan = h("p", { role: "status" }, onglet === "quiz" ? "Une question par ligne, la bonne réponse en premier." : onglet === "famille" ? "Copie la page d'un site : une question, puis ses réponses avec leurs points." : "Une question par ligne."), go = h("button.primaire", { disabled: true }, "Ajouter");
-    let lus = []; zone.oninput = () => { lus = B.lireListe(onglet, zone.value); bilan.textContent = zone.value.trim() ? (lus.length ? pluriel(lus.length, "question") + " reconnue" + (lus.length > 1 ? "s" : "") + ", dont : " + (lus[0].q ?? lus[0].titre) : "Je ne reconnais pas encore de question. Regarde l'exemple.") : ""; go.disabled = !lus.length; };
+    let lus = []; zone.oninput = () => { lus = B.lireListe(onglet, zone.value); bilan.textContent = zone.value.trim() ? (lus.length ? pluriel(lus.length, "question") + " reconnue" + (lus.length > 1 ? "s" : "") + ", dont : " + (lus[0].q ?? lus[0].titre ?? lus[0].reponse) : "Je ne reconnais pas encore de question. Regarde l'exemple.") : ""; go.disabled = !lus.length; };
     go.onclick = () => { const n = lus.length; outil = ""; ajouterBruts(onglet, lus); dire(pluriel(n, "question") + " ajoutée" + (n > 1 ? "s" : "") + "."); };
     return h("div.boite", null, zone, bilan, go);
   }
@@ -178,7 +178,7 @@ export function creerEditeur(el, etat) {
     if (force) tv.oublier();
     tv.montrer(J.vueEdition(s, etape()));
     const item = itemDe(), jeu = jeuDe();
-    mettre(faces, item && jeu.type !== "libre" && [["question", "Question"], ["reponse", "Réponse"]].map(([f, n]) => h("button", { "aria-pressed": String(face === f), onclick: () => { face = f; dessinerScene(); } }, n)));
+    mettre(faces, item && jeu.type !== "libre" && [["question", "Question"], ["reponse", "Réponse"]].map(([f, n]) => h("button", { "aria-pressed": String(face === f), onclick: () => { face = f; dessinerScene(); dessinerPanneau(); } }, n)));
     for (const c of cadre.querySelectorAll("[data-c]:not([contenteditable])")) { c.spellcheck = false; try { c.contentEditable = "plaintext-only"; } catch { c.contentEditable = "true"; } c.setAttribute("role", "textbox"); c.setAttribute("aria-label", c.dataset.ph); }
   }
   cadre.addEventListener("focusin", (ev) => { const c = ev.target.dataset?.c; if (c && enNombre(c)) { const v = c.split(".").reduce((o, k) => o?.[k], porteur()); ev.target.textContent = v == null ? "" : String(v).replace(".", ","); } });
@@ -202,8 +202,9 @@ export function creerEditeur(el, etat) {
   document.addEventListener("paste", (ev) => { if (el.hidden || !s || !choisi) return; const f = [...(ev.clipboardData?.files ?? [])].find((x) => x.type.startsWith("image/")); if (f) { ev.preventDefault(); poserFichier(f); } });
   let cherche = "", trouvees = [], recherche = null;
   function panImage() {
-    const champR = h("input", { type: "search", placeholder: "Tour Eiffel, chaton, guitare…", "aria-label": "Chercher une image", value: cherche, oninput: () => { cherche = champR.value; lier(); } });
-    const statut = h("p", { role: "status" }), grille = h("div.trouvees"), liens = h("div.ligne");
+    const champR = h("input", { type: "search", placeholder: "Tour Eiffel, chaton, guitare…", "aria-label": "Chercher une image", value: cherche, oninput: () => { cherche = champR.value; lier(); garder(); } });
+    const statut = h("p", { role: "status" }), grille = h("div.trouvees"), liens = h("div.ligne"), dedans = h("div.trouvees"); let tourPhotos = 0;
+    const garder = async () => { const moi = ++tourPhotos, l = await B.chercherPhotos(cherche); if (moi === tourPhotos) mettre(dedans, l.map((p) => h("button", { type: "button", title: p.titre, "aria-label": "Ajouter l'image " + p.titre, onclick: () => poserImage(async () => p.media) }, h("img", { src: p.media.src, alt: "", loading: "lazy" })))); };
     const montrer = () => mettre(grille, trouvees.map((i) => h("button", { title: [i.titre, i.credit].filter(Boolean).join(" · "), "aria-label": "Ajouter l'image " + i.titre, onclick: () => poserImage(() => P.importerImage(i)) }, h("img", { src: i.url, alt: "", loading: "lazy" }))));
     const lier = () => { const q = encodeURIComponent(cherche.trim()); mettre(liens, [["Google Images", "https://www.google.com/search?udm=2&q="], ["Wikimedia Commons", "https://commons.wikimedia.org/w/index.php?ns6=1&search="], ["Pexels", "https://www.pexels.com/fr-fr/chercher/"]].map(([n, u]) => (q ? h("a.bouton", { href: u + q, target: "_blank", rel: "noopener" }, n) : h("button", { type: "button", disabled: true }, n)))); };
     const ici = [h("form.rang", { onsubmit: async (ev) => {
@@ -211,10 +212,10 @@ export function creerEditeur(el, etat) {
       recherche?.abort(); const moi = (recherche = new AbortController()); statut.textContent = "Recherche…"; trouvees = []; montrer();
       try { const r = await P.chercherImages(cherche.trim(), moi.signal); if (moi !== recherche) return; trouvees = r; montrer(); statut.textContent = r.length ? "Clique sur une image pour l'ajouter." : "Aucune image trouvée. Essaie d'autres mots."; }
       catch (e) { if (moi === recherche) statut.textContent = "La recherche a échoué. Vérifie ta connexion et réessaie."; }
-    } }, champR, h("button.primaire", null, "Chercher")), statut, grille];
+    } }, champR, h("button.primaire", null, "Chercher")), dedans, statut, grille];
     const coller = h("div.coller", { contentEditable: "true", role: "textbox", "aria-label": "Colle une image ici", oninput: () => mettre(coller), onpaste: (ev) => { if (![...ev.clipboardData.files].some((f) => f.type.startsWith("image/"))) { ev.preventDefault(); dire("Il n'y a pas d'image à coller. Utilise « Copier l'image », pas « Copier le lien »."); } } });
-    const ailleurs = [champR, liens, h("ol.etapes", null, ["Écris ce que tu cherches et ouvre un des sites.", "Sur l'image choisie, fais « Copier l'image » (clic droit, ou appui long au téléphone).", "Reviens ici et colle-la dans le cadre."].map((t) => h("li", null, t))), coller];
-    lier(); if (P.rechercheImages) montrer();
+    const ailleurs = [champR, dedans, liens, h("ol.etapes", null, ["Écris ce que tu cherches et ouvre un des sites.", "Sur l'image choisie, fais « Copier l'image » (clic droit, ou appui long au téléphone).", "Reviens ici et colle-la dans le cadre."].map((t) => h("li", null, t))), coller];
+    lier(); garder(); if (P.rechercheImages) montrer();
     return [h("h2", null, "Chercher sur Internet"), P.rechercheImages ? ici : ailleurs, h("h2", null, "Depuis cet appareil"), h("button", { onclick: () => fichier.click() }, icone("image"), "Choisir un fichier")];
   }
   function musique(item) {
@@ -228,6 +229,14 @@ export function creerEditeur(el, etat) {
     return [h("div.champ", null, h("span", null, "Fichier audio"), item.audio && h("div.ligne", null, h("span", null, item.audio.nom), h("button", { onclick: () => extrait(() => P.lireAudio(item.audio.id), item, dire) }, "Écouter l'extrait"), h("button", { onclick: () => couperExtrait(dire) }, "Arrêter"), h("button", { onclick: () => { couperExtrait(dire); item.audio = null; refaire(); } }, "Retirer")), h("label.fichier", null, item.audio ? "Remplacer" : "Ajouter un MP3", entree), info),
       h("div.deux", null, champ("Début (secondes)", numerique(item, "debut", { vide: 0 })), champ("Durée (secondes)", numerique(item, "duree", { vide: 20 }))),
       champ("Lien YouTube ou Spotify", texte(item, "lien", { ph: "https://", max: 500 }), "Si tu n'as pas le fichier : le lien s'ouvre sur ton téléphone, le son sort de là.")];
+  }
+  function pub(item) {
+    const id = J.idYoutube(item.lien);
+    return [champ("Marque ou produit", texte(item, "reponse", { max: 60 })),
+      champ("Lien YouTube", texte(item, "lien", { ph: "https://www.youtube.com/watch?v=…", max: 300 }), P.youtubePossible ? "" : "Ici, YouTube ne peut pas s'afficher sur la TV : ce sera possible sur ton hébergement. En attendant, ajoute la vidéo en fichier."),
+      h("div.ligne", null, h("button", { onclick: () => { face = "question"; fichier.click(); } }, item.media ? "Remplacer le fichier vidéo" : "Ajouter un fichier vidéo"), item.media && h("button", { onclick: () => { item.media = null; refaire(); } }, "Retirer le fichier"), id && h("a.bouton", { href: "https://youtu.be/" + id, target: "_blank", rel: "noopener" }, "Voir sur YouTube")),
+      h("div.deux", null, champ("Début (secondes)", numerique(item, "debut", { vide: 0 })), champ("Couper avant la marque, à (secondes)", numerique(item, "coupe", { ph: "25" }))),
+      (item.media || (id && P.youtubePossible)) && h("div.ligne", null, h("button", { onclick: () => { face = "question"; dessinerScene(); tv.commande({ t: "pub" }); } }, icone("jouer"), "Tester la question"), h("button", { onclick: () => { face = "reponse"; dessinerScene(); tv.commande({ t: "pubfin" }); } }, "Tester la réponse"))];
   }
   function lieu(item) {
     const c = creerCarte({ surPlace: (p) => placer(p) });
@@ -254,14 +263,14 @@ export function creerEditeur(el, etat) {
   ];
   function panImageItem(jeu, item) {
     const k = face === "reponse" ? "mediaR" : "media", m = item[k];
-    return [h("div.ligne", null, h("button", { "aria-expanded": String(outil === "image"), onclick: () => { outil = outil === "image" ? "" : "image"; dessinerPanneau(); } }, icone("image"), m ? "Changer l'image" : "Ajouter une image"), m && h("button", { onclick: () => { item[k] = null; refaire(); } }, "Retirer l'image")),
+    return [h("div.ligne", null, h("button", { "aria-expanded": String(outil === "image"), onclick: () => { outil = outil === "image" ? "" : "image"; if (outil) cherche = jeu.type === "carte" ? item.lieu.nom : jeu.type === "proche" ? item.q : J.reponseTexte(jeu, item).replace(/^[A-F]\. /, ""); dessinerPanneau(); } }, icone("image"), m ? "Changer l'image" : "Ajouter une image"), m && h("button", { onclick: () => { item[k] = null; refaire(); } }, "Retirer l'image")),
       outil === "image" && h("div.boite", null, panImage()),
       item.media?.genre === "image" && jeu.type !== "libre" && bloc("L'image apparaît", segments({ aucun: "Normale", flou: "Floue", zoom: "Zoomée", cases: "En cases" }, item.effet, (v) => { item.effet = v; tv.oublier(); refaire(); }))];
   }
   function panItem(jeu, item) {
     const t = jeu.type, vf = item.mode === "qcm" && item.choix?.join() === "Vrai,Faux", souci = J.manque(jeu, item);
     return [
-      item.averifier && h("div.alerte", null, h("span", null, "Écrit par Claude : vérifie la réponse."), h("button", { onclick: () => { delete item.averifier; refaire(); } }, "C'est vérifié")),
+      item.averifier && h("div.alerte", null, h("span", null, t === "pub" && item.bq ? "La coupure est réglée d'office, 7 secondes avant la fin. Regarde la pub une fois pour l'ajuster." : "Écrit par Claude : vérifie la réponse."), h("button", { onclick: () => { delete item.averifier; refaire(); } }, "C'est vérifié")),
       !item.averifier && souci && h("p.manque", null, souci + "."),
       t === "quiz" && [bloc("Type de réponse", segments({ qcm: "Choix", vf: "Vrai ou faux", libre: "Libre" }, item.mode === "libre" ? "libre" : vf ? "vf" : "qcm", (v) => { item.mode = v === "libre" ? "libre" : "qcm"; if (v === "vf") item.choix = ["Vrai", "Faux"]; else if (v === "qcm" && vf) item.choix = ["", "", "", ""]; item.bonne = Math.min(item.bonne, item.choix.length - 1); refaire(); })),
         item.mode === "libre" ? champ("Bonne réponse", texte(item, "reponse")) : [bloc("Bonne réponse", segments(Object.fromEntries(item.choix.map((_, i) => [i, J.LETTRES[i]])), item.bonne, (v) => { item.bonne = +v; refaire(); }), h("small", null, "Tu peux aussi cliquer sur la lettre, dans la page.")),
@@ -271,6 +280,7 @@ export function creerEditeur(el, etat) {
       t === "ordre" && bloc("Dans le bon ordre", h("small", null, "La TV les mélange. Glisse pour réordonner."), triable(h("div.pile", null, item.elements.map((e, i) => h("div.rang", null, poignee("l'élément"), texte(e, "t", { label: "Élément " + (i + 1), ph: "Élément", max: 60 }), h("div.valeur", null, texte(e, "v", { label: "Valeur " + (i + 1), ph: "Date…", max: 20 })), item.elements.length > 3 && h("button.rond", { "aria-label": "Retirer l'élément " + (i + 1), onclick: () => { item.elements.splice(i, 1); refaire(); } }, icone("croix"))))), trier(item.elements)), item.elements.length < 6 && h("button", { onclick: () => { item.elements.push({ t: "", v: "" }); refaire(); } }, icone("plus"), "Élément")),
       t === "famille" && bloc("Réponses du panel", triable(h("div.pile", null, item.reponses.map((r, i) => h("div.rang", null, poignee("la réponse"), texte(r, "t", { label: "Réponse " + (i + 1), ph: "Réponse", max: 40 }), h("div.valeur", null, numerique(r, "p", { ph: "Points", label: "Points " + (i + 1) })), item.reponses.length > 3 && h("button.rond", { "aria-label": "Retirer la réponse " + (i + 1), onclick: () => { item.reponses.splice(i, 1); refaire(); } }, icone("croix"))))), trier(item.reponses)), item.reponses.length < 8 && h("button", { onclick: () => { item.reponses.push({ t: "", p: null }); refaire(); } }, icone("plus"), "Réponse")),
       t === "carte" && lieu(item),
+      t === "pub" && pub(item),
       t === "blind" && [h("div.deux", null, champ("Titre", texte(item, "titre", { max: 80 })), champ("Artiste", texte(item, "artiste", { max: 80 }))), musique(item)],
       t !== "libre" && h("details", { open: s === reglagesOuverts, ontoggle: (ev) => (reglagesOuverts = ev.target.open ? s : null) }, h("summary", null, "Points et chrono de tout le jeu"), reglagesJeu(jeu)),
     ];
@@ -280,7 +290,7 @@ export function creerEditeur(el, etat) {
     const jeu = jeuDe(), item = itemDe(); if (!jeu) return;
     const liste = s.jeux.flatMap((j) => j.items.map((i) => [j, i])), n = liste.findIndex(([, i]) => i === item);
     mettre(edition, h("div.actions", null, h("button", { onclick: fermerEdition }, icone("retour"), "Banque"), item && [h("button.rond", { "aria-label": "Question précédente", disabled: n <= 0, onclick: () => ouvrir(...liste[n - 1]) }, icone("retour")), h("button.rond.tourne", { "aria-label": "Question suivante", disabled: n >= liste.length - 1, onclick: () => ouvrir(...liste[n + 1]) }, icone("retour"))], faces), toile, panneau);
-    mettre(panneau, item ? [panItem(jeu, item), !["blind", "famille"].includes(jeu.type) && panImageItem(jeu, item)] : [champ("Titre du jeu", texte(jeu, "titre", { max: 40 })), reglagesJeu(jeu)]);
+    mettre(panneau, item ? [panItem(jeu, item), !["famille", "pub"].includes(jeu.type) && !(jeu.type === "blind" && face === "question") && panImageItem(jeu, item)] : [champ("Titre du jeu", texte(jeu, "titre", { max: 40 })), reglagesJeu(jeu)]);
     edition.style.setProperty("--c", couleurDe(jeu.type));
   }
   function dessinerTout() {

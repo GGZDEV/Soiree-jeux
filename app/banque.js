@@ -12,7 +12,19 @@ export function reponseCourte(type, x) {
   if (type === "ordre") return x.e.map(([t]) => t).join(", ");
   if (type === "fausse") return x.v;
   if (type === "carte") return x.l[0];
+  if (type === "pub") return x.a ?? "";
   return x.artiste;
+}
+const distantes = typeof window !== "undefined" && !window.claude;
+/** Image livrée avec le site, sinon prise sur Wikimedia là où l'hébergement le permet, sinon rien. */
+const image = ([f, credit, distante]) => f ? { id: f, src: "images/" + f, genre: "image", credit } : distante && distantes ? { id: distante, src: "https://upload.wikimedia.org/wikipedia/commons/thumb/" + distante, genre: "image", credit } : null;
+let photos;
+/** Les images livrées avec la banque dont le nom contient tous les mots cherchés. */
+export async function chercherPhotos(texte) {
+  photos ??= fetch("donnees/images.json").then((r) => (r.ok ? r.json() : []), () => []);
+  const simple = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""), mots = simple(texte).split(/[^a-z0-9]+/).filter((m) => m.length > 2);
+  if (!mots.length) return [];
+  return (await photos).map(([titre, ...i]) => ({ titre, n: mots.filter((m) => simple(titre).includes(m)).length, media: image(i) })).filter((x) => x.n && x.media).sort((a, b) => b.n - a.n).slice(0, 12);
 }
 /** Transforme une entrée de la banque en { jeu modèle, item }. */
 export function convertir(type, x) {
@@ -25,7 +37,10 @@ export function convertir(type, x) {
   if (type === "fausse") brut.reponse = x.v;
   if (type === "carte") brut.lieu = { nom: x.l[0], lat: x.l[1], lng: x.l[2] };
   if (type === "blind") brut = x;
+  if (type === "pub") brut = { reponse: x.titre, lien: "https://youtu.be/" + x.yt, debut: x.d, coupe: x.x, note: x.a };
   const item = { ...J.nouvelElement(type, brut), bq: x.id };
+  if (type === "pub") item.averifier = true;
+  if (x.i) item[type === "carte" ? "media" : "mediaR"] = image(x.i);
   return { jeu: { ...jeu, items: [] }, item };
 }
 export const memeJeu = (a, b) => a.type === b.type && (a.variante ?? "") === (b.variante ?? "");
@@ -35,7 +50,7 @@ export function ranger(soiree, modele, item) {
   if (!jeu) soiree.jeux.push((jeu = { ...modele, id: J.uid(), items: [] }));
   jeu.items.push(item); return jeu;
 }
-export const minutes = (soiree) => Math.round(soiree.jeux.reduce((n, j) => n + 1 + j.items.length * ({ quiz: 1, proche: 2, ordre: 3, famille: 5, carte: 2, fausse: 5, blind: 1.5 }[j.type] ?? 0.5), 0));
+export const minutes = (soiree) => Math.round(soiree.jeux.reduce((n, j) => n + 1 + j.items.length * ({ quiz: 1, proche: 2, ordre: 3, famille: 5, carte: 2, fausse: 5, blind: 1.5, pub: 1.5 }[j.type] ?? 0.5), 0));
 /** Questions déjà placées dans les autres soirées. */
 export const dejaVues = (soirees, sauf) => new Set(soirees.filter((s) => s.id !== sauf).flatMap((s) => s.jeux.flatMap((j) => j.items.map((i) => i.bq).filter(Boolean))));
 
@@ -71,6 +86,7 @@ export function lireListe(type, texte) {
     if (type === "quiz") return [parts.length > 1 ? { mode: "qcm", q, choix: parts.slice(0, 4), bonne: 0 } : { mode: "libre", q, reponse: r }];
     if (type === "ordre") return parts.length >= 3 ? [{ q, elements: parts.slice(0, 6).map((t) => ({ t, v: "" })) }] : [];
     if (type === "blind") return [{ titre: q, artiste: r }];
+    if (type === "pub") return J.idYoutube(r) ? [{ reponse: q, lien: r }] : J.idYoutube(q) ? [{ reponse: r, lien: q }] : [];
     return type === "fausse" ? [{ q, reponse: r }] : [];
   });
 }

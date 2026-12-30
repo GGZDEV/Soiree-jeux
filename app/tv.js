@@ -3,7 +3,8 @@ import { urlMedia, lireAudio } from "./plateforme.js";
 import { jouer, actif, extrait, couperExtrait } from "./sons.js";
 import { creerCarte } from "./carte.js";
 import { creerPlateau } from "./plateau.js";
-import { LETTRES } from "./jeux.js";
+import { LETTRES, ecrire } from "./jeux.js";
+import { creerPub } from "./video.js";
 import { couleurDe, fondDe } from "./styles.js";
 const PAGE = "https://claude.ai/artifact/FdrBD5DgJ1Et9x5vXjzBPD";
 
@@ -28,7 +29,7 @@ function media(v, muet) {
   if (!v.media) return null;
   const src = urlMedia(v.media);
   if (v.media.genre === "video") return h("figure.media", null, h("div.cadre", null, h("video", { src, playsInline: true, muted: muet || !actif(), autoplay: !muet, preload: "metadata" })));
-  const cadre = h("div.cadre", null, h("img", { src, alt: "" }));
+  const cadre = h("div.cadre", null, h("img", { src, alt: "", onerror: v.edition ? null : (e) => { e.target.closest(".scene")?.classList.remove("duo", "avecmedia"); e.target.closest("figure")?.remove(); } }), v.media.credit && h("small", null, v.media.credit));
   if (v.effet === "cases") {
     const ordre = Array.from({ length: 24 }, (_, i) => i).sort(() => Math.random() - 0.5);
     cadre.append(h("div.grille", null, ordre.map((n) => h("i", { style: { "animation-delay": 1 + n * 0.85 + "s" } }))));
@@ -58,6 +59,7 @@ const CONTENU = {
   vote: (v) => [question(v), h("ol.choix.props", { "data-n": v.props.length > 5 ? "" : null }, v.props.map((p) => h("li.lame", null, h("b", null, p.lettre), h("span", null, p.t))))],
   question(v, muet) {
     if (v.genre === "libre") return [media(v, muet), la(v, v.q) && h("h1.titre." + taille(v.q), null, h("span", c(v, "q", "Titre"), v.q)), la(v, v.texte) && h("p.regle", c(v, "texte", "Texte"), v.texte)];
+    if (v.genre === "pub") return [question(v, "q", "Quelle est la marque ?")];
     if (v.ecoute) return [h("h1.titre", null, "Écoutez…"), h("div.ondes", { "aria-hidden": "true" }, Array.from({ length: 28 }, (_, i) => h("i", { style: { "animation-delay": -((i * 37) % 17) / 10 + "s", "animation-duration": 0.6 + ((i * 13) % 7) / 10 + "s" } })))];
     return [media(v, muet), question(v, "q", v.genre === "ordre" ? "Du plus ancien au plus récent" : undefined),
       v.cible != null && h("p.reponse", null, h("span", c(v, "reponse", "Poids"), v.cible)),
@@ -67,6 +69,7 @@ const CONTENU = {
       v.panneau && !v.edition && h("div.manche", null, h("span", null, v.vol ? "Vol possible !" : v.main ? "La main : " + v.main : v.enjeu), h("strong.croix", { "aria-label": v.erreurs + " erreurs" }, [0, 1, 2].map((i) => h(i < v.erreurs ? "i.oui" : "i", null, "✕"))), h("b", null, String(v.total)))];
   },
   reponse(v, muet) {
+    if (v.genre === "pub") return [reponse(v), note(v), gagnants(v)];
     if (v.genre === "blind") return [media(v, muet), h("p.reponse." + taille(v.reponse), null, h("span", c(v, "titre", "Titre du morceau"), v.reponse)), la(v, v.artiste) && h("p.regle", c(v, "artiste", "Artiste"), v.artiste), note(v), gagnants(v)];
     return [v.carte ? mappe(v) : media(v, muet), question(v),
       reponse(v, v.genre === "carte" ? "lieu.nom" : "reponse"),
@@ -82,13 +85,32 @@ const MODES = { intro: "generique", reponse: "joie", fin: "joie", question: "sus
 
 /** Un écran TV dans `el`. `muet` : simple aperçu, sans son, sans animation du décor ni lecture automatique. */
 export function creerTv(el, { muet = false, surAudio = () => {} } = {}) {
-  let derniere = "", vue = null, minuteur;
+  const calme = muet || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let derniere = "", vue = null, minuteur, pub = null, clePub = "", compteur = 0;
   const plateau = creerPlateau(!muet), scene = h("div.scene"), jeu = h("div.jeutv", { hidden: true }), chrono = h("div.chrono", { hidden: true }), effets = h("div.effets");
   el.classList.add("tv");
   mettre(el, plateau.el, effets, scene, jeu, chrono);
   const son = (nom) => { if (!muet && vue?.sons !== false) jouer(nom); };
   const etatAudio = (e) => { el.classList.toggle("enlecture", e === "lecture"); surAudio(e); };
   function arreterChrono() { clearInterval(minuteur); chrono.hidden = true; }
+  /** Un passage de lumière entre deux écrans : large au changement de jeu, discret entre deux questions. */
+  function volet(large) {
+    if (calme) return;
+    const n = h("div.volet" + (large ? ".large" : ""), { "aria-hidden": "true" }, h("i"), h("i"), h("i")); effets.append(n); setTimeout(() => n.remove(), 1500);
+  }
+  /** Fait défiler un nombre jusqu'à sa valeur. */
+  function compter(el, vers, de, duree, ecrit, fini) {
+    const moi = ++compteur, debut = performance.now(); let tic = 0;
+    const pas = (t) => {
+      if (!el.isConnected || moi !== compteur) return;
+      const k = Math.min(1, Math.max(0, t - debut) / duree), doux = 1 - (1 - k) ** 3;
+      el.textContent = ecrit(k === 1 ? vers : de + (vers - de) * doux);
+      if (k === 1) return fini?.();
+      if (t - tic > 90 + 160 * doux) { tic = t; if (fini) son("roule"); }
+      requestAnimationFrame(pas);
+    };
+    el.textContent = ecrit(de); requestAnimationFrame(pas);
+  }
   function confettis() {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const lot = Array.from({ length: 80 }, (_, i) => h("i", { style: { left: Math.random() * 100 + "%", background: ["#fff", couleurDe(vue?.genre), "#ffd75e"][i % 3], "animation-delay": Math.random() * 0.8 + "s", "animation-duration": 2 + Math.random() * 1.6 + "s", "--r": Math.random() * 900 + "deg" } }));
@@ -107,12 +129,19 @@ export function creerTv(el, { muet = false, surAudio = () => {} } = {}) {
       el.style.setProperty("--f", fondDe(v.genre));
       plateau.regler(couleurDe(v.genre), fondDe(v.genre), MODES[v.type] ?? "calme", !meme);
       scene.classList.toggle("anime", !meme && !muet);
-      scene.classList.toggle("avecmedia", !!v.media || !!v.carte);
+      scene.classList.toggle("avecmedia", !!v.media || !!v.carte || !!v.pub);
       jeu.hidden = !v.jeu; mettre(jeu, v.jeu && [h("span", null, v.jeu), h("b", null, v.numero)]);
-      const contenu = CONTENU[v.type](v, muet).filter(Boolean);
+      let contenu = CONTENU[v.type](v, muet).filter(Boolean);
+      if (!v.pub) { pub?.arreter(); pub = null; clePub = ""; }
+      else { const cle = v.cle + JSON.stringify(v.pub); if (cle !== clePub) { pub?.arreter(); pub = creerPub(v.pub); clePub = cle; } contenu.unshift(pub.el); }
+      // Réponse illustrée : l'image d'un côté, tout le reste de l'autre.
+      if (v.type === "reponse" && v.props?.length > 5) contenu = contenu.filter((x) => !x.matches("figure.media")); // trop de texte pour garder l'image
+      const cote = v.type === "reponse" && contenu[0]?.matches?.("figure.media") && !v.carte && contenu.length > 1;
+      scene.classList.toggle("duo", cote);
+      if (cote) contenu = [contenu[0], h("div.cote", null, contenu.slice(1))];
       // Une correction de texte ou un ajout de points ne doit pas relancer une vidéo ou un effet en cours.
       const src = (n) => n?.querySelector?.("img,video")?.src, ancien = scene.querySelector("figure.media"), nouveau = contenu[0]?.matches?.("figure.media") ? contenu[0] : null;
-      if (meme && ancien && nouveau && ancien.className === nouveau.className && src(ancien) === src(nouveau)) { while (ancien.nextSibling) ancien.nextSibling.remove(); scene.append(...contenu.slice(1)); }
+      if (ancien && nouveau && (ancien === nouveau || (meme && ancien.className === nouveau.className && src(ancien) === src(nouveau)))) { while (ancien.nextSibling) ancien.nextSibling.remove(); scene.append(...contenu.slice(1)); }
       else mettre(scene, contenu);
       if (meme) {
         if (v.erreurs > avant.erreurs) { son("buzzer"); plateau.faute(); const x = h("div.faute", { "aria-hidden": "true" }, "✕".repeat(v.erreurs)); el.append(x); setTimeout(() => x.remove(), 1300); }
@@ -122,7 +151,13 @@ export function creerTv(el, { muet = false, surAudio = () => {} } = {}) {
       arreterChrono();
       // Le morceau continue pendant la révélation, il s'arrête en changeant de question.
       if (!muet && !(v.cle && v.cle === avant?.cle)) couperExtrait(etatAudio);
-      if (v.type === "reponse") { if (v.genre !== "blind") son("tada"); if (v.confettis) confettis(); }
+      if (avant && v.type !== "noir" && avant.cle !== v.cle) volet(["intro", "scores", "fin"].includes(v.type));
+      const nombre = v.compte && !calme && scene.querySelector(".reponse span");
+      scene.classList.toggle("compte", !!nombre);
+      if (nombre) {
+        const { n, unite } = v.compte, dec = (String(n).split(".")[1] ?? "").length, annee = !unite && Number.isInteger(n) && n >= 1000 && n <= 2100;
+        compter(nombre, n, annee ? n - 60 : 0, 1500, (x) => ecrire(Number(x.toFixed(dec)), unite), () => { son("tada"); if (v.confettis) confettis(); });
+      } else if (v.type === "reponse") { if (v.genre === "pub") { if (!muet) pub?.reveler(); } else if (v.genre !== "blind") son("tada"); if (v.confettis) confettis(); }
       else if (v.type === "fin") { son("bravo"); confettis(); }
       else if (v.type === "intro") son("generique");
       else if (["question", "vote", "scores"].includes(v.type) && !v.ecoute) son("passage");
@@ -146,6 +181,9 @@ export function creerTv(el, { muet = false, surAudio = () => {} } = {}) {
       if (x?.t === "stopchrono") arreterChrono();
       if (x?.t === "audio") extrait(() => lireAudio(String(x.id)), { debut: Math.max(0, Number(x.debut) || 0), duree: Math.min(600, Number(x.duree) || 20) }, etatAudio);
       if (x?.t === "stopaudio") couperExtrait(etatAudio);
+      if (x?.t === "pub") pub?.lancer();
+      if (x?.t === "pubfin") pub?.reveler();
+      if (x?.t === "pubpause") pub?.pause();
       if (x?.t === "video") {
         const v = scene.querySelector("video");
         if (v) { if (x.debut) v.currentTime = 0; v.muted = !actif(); if (v.paused || x.debut) v.play().catch(() => {}); else v.pause(); }

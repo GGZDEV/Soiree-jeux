@@ -50,7 +50,8 @@ export const commander = (c) => services.room ? services.room.emit("cmd", c) : P
 export const presence = (p) => services.room?.presence(p).catch(() => {});
 
 // --- Médias ---
-export const urlMedia = (m) => (services.local ? localStorage["media-" + m.id] : "/_blob/" + m.id);
+/** `src` : image livrée avec le site ; sinon un fichier envoyé par la personne. */
+export const urlMedia = (m) => (m.src ? m.src : services.local ? localStorage["media-" + m.id] : "/_blob/" + m.id);
 export async function envoyerMedia(fichier) {
   let blob = fichier;
   const video = fichier.type.startsWith("video/");
@@ -71,6 +72,8 @@ export async function envoyerMedia(fichier) {
 // --- Images d'Internet : Wikimedia Commons, libre et sans clé ---
 /** Une page hébergée dans Claude ne peut rien charger de l'extérieur : la recherche intégrée attend l'hébergement final. */
 export const rechercheImages = !window.claude;
+/** Même limite pour les vidéos YouTube. */
+export const youtubePossible = !window.claude;
 export async function chercherImages(texte, signal) {
   const p = new URLSearchParams({ action: "query", format: "json", formatversion: "2", origin: "*", generator: "search", gsrnamespace: "6", gsrlimit: "24", gsrsearch: "filetype:bitmap " + texte, prop: "imageinfo", iiprop: "url|mime|extmetadata", iiurlwidth: "1280", iiextmetadatafilter: "Artist|LicenseShortName" });
   const r = await fetch("https://commons.wikimedia.org/w/api.php?" + p, { signal });

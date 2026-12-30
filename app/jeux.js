@@ -11,6 +11,7 @@ export const TYPES = {
   carte: { nom: "Retrouve où c'est", aide: "Une photo, chacun place le lieu sur la carte." },
   fausse: { nom: "La fausse réponse", aide: "Inventer une réponse et piéger les autres." },
   blind: { nom: "Blind test", aide: "Des extraits musicaux, titre et artiste à trouver." },
+  pub: { nom: "Devine la pub", aide: "Une pub coupée juste avant la marque." },
   libre: { nom: "Écran libre", aide: "Un titre, un texte, une image ou une vidéo, comme une diapo." },
 };
 export const VARIANTES = {
@@ -21,7 +22,7 @@ export const VARIANTES = {
 export const EFFETS = { aucun: "Aucun", flou: "Floue, puis nette", zoom: "Très zoomée, puis entière", cases: "Cachée par des cases" };
 const REGLES = {
   quiz: "Écoute bien la question…", ordre: "Remets tout dans le bon ordre !", famille: "Trouve les réponses les plus données par le panel. Trois erreurs, et l'autre camp peut voler la manche.",
-  carte: "Regarde la photo et dis où c'est. Plus tu es près, plus tu marques.", fausse: "Écris une fausse réponse crédible, puis trouve la vraie.", blind: "Écoute, et trouve le titre et l'artiste.",
+  carte: "Regarde la photo et dis où c'est. Plus tu es près, plus tu marques.", fausse: "Écris une fausse réponse crédible, puis trouve la vraie.", blind: "Écoute, et trouve le titre et l'artiste.", pub: "Regarde bien la pub. Elle s'arrête juste avant la marque !",
 };
 
 export const nouveauJoueur = (nom, i) => ({ id: uid(), nom, couleur: COULEURS[i % COULEURS.length] });
@@ -48,6 +49,7 @@ export function nouvelElement(type, brut = {}) {
   }
   if (type === "fausse") base.reponse = texte(brut.reponse);
   if (type === "blind") Object.assign(base, { titre: texte(brut.titre), artiste: texte(brut.artiste), audio: null, lien: "", debut: 0, duree: 20 });
+  if (type === "pub") Object.assign(base, { reponse: texte(brut.reponse), lien: texte(brut.lien), debut: nombre(brut.debut) ?? 0, coupe: nombre(brut.coupe) });
   if (type === "libre") base.texte = texte(brut.texte);
   return base;
 }
@@ -78,10 +80,15 @@ export function nombre(v) {
   return Number.isFinite(n) ? n : null;
 }
 /** Espace insécable avant ? ! : ; pour ne jamais les laisser seuls à la ligne. */
-export const typo = (t) => String(t ?? "").replace(/ +([?!:;»])/g, "\u00a0$1").replace(/« +/g, "«\u00a0");
+export const typo = (t) => String(t ?? "").replace(/-t-(?=(?:il|elle|on)s?\b)/g, "\u2011t\u2011").replace(/ +([?!:;»])/g, "\u00a0$1").replace(/« +/g, "«\u00a0");
 export const ecrire = (n, unite = "") => n == null ? "?" : n.toLocaleString("fr-FR", { maximumFractionDigits: 3, useGrouping: Math.abs(n) >= 1e4 }) + (unite ? "\u00a0" + unite : "");
 export const LETTRES = "ABCDEF";
 
+/** Identifiant d'une vidéo dans un lien YouTube, sinon null. */
+export function idYoutube(lien) {
+  const m = String(lien ?? "").trim().match(/^(?:https?:\/\/)?(?:(?:www|m|music)\.)?(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/))([\w-]{11})(?![\w-])/);
+  return m ? m[1] : null;
+}
 /** Mélange stable : le même élément donne toujours le même ordre sur tous les écrans. */
 export function melange(item) {
   let graine = [...item.id].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 7);
@@ -105,7 +112,7 @@ export function reponseTexte(jeu, item) {
   if (jeu.type === "quiz") return item.mode === "libre" ? item.reponse : `${LETTRES[item.bonne]}. ${item.choix[item.bonne] ?? ""}`;
   if (jeu.type === "ordre") return solutionOrdre(item).join(" ");
   if (jeu.type === "carte") return item.lieu.nom;
-  if (jeu.type === "fausse") return item.reponse;
+  if (jeu.type === "fausse" || jeu.type === "pub") return item.reponse;
   if (jeu.type === "blind") return [item.titre, item.artiste].filter(Boolean).join(", ");
   return "";
 }
@@ -114,6 +121,7 @@ export function reponseTexte(jeu, item) {
 export function manque(jeu, item) {
   if (jeu.type === "libre") return !item.q && !item.texte && !item.media ? "Écran vide" : "";
   if (jeu.type === "blind") return !item.titre.trim() ? "Titre à indiquer" : !item.audio && !item.lien.trim() ? "Musique à ajouter" : "";
+  if (jeu.type === "pub") return !item.reponse.trim() ? "Marque à indiquer" : !item.media && !idYoutube(item.lien) ? "Vidéo à ajouter" : !item.coupe ? "Coupure à régler" : "";
   if (jeu.type === "carte") return item.lieu.lat == null ? "Lieu à placer" : "";
   if (!item.q.trim() && !(jeu.variante === "poids")) return "Question à écrire";
   if (jeu.type === "famille" && item.reponses.some((r) => !r.t.trim() || r.p == null)) return "Réponses à compléter";
@@ -125,7 +133,7 @@ export function manque(jeu, item) {
   return "";
 }
 
-export const MOTS = { famille: "Manche", carte: "Photo", blind: "Morceau", libre: "Écran" };
+export const MOTS = { famille: "Manche", carte: "Photo", blind: "Morceau", pub: "Pub", libre: "Écran" };
 
 // --- Lieux ---
 export function distance(a, b) {
@@ -171,7 +179,7 @@ export function pointsItem(jeu, item, saisies = {}) {
     const mini = Math.min(...ecarts.map(([, e]) => e));
     for (const [id, e] of ecarts) if (e === mini) pts[id] = pointsJeu + (e === 0 ? bonus : 0);
   }
-  if (jeu.type === "quiz") for (const [id, v] of Object.entries(saisies)) if (v === true) pts[id] = pointsJeu;
+  if (jeu.type === "quiz" || jeu.type === "pub") for (const [id, v] of Object.entries(saisies)) if (v === true) pts[id] = pointsJeu;
   if (jeu.type === "ordre") for (const [id, v] of Object.entries(saisies)) if (typeof v === "number" && v > 0) pts[id] = v * pointsJeu + (v === item.elements.length ? bonus : 0);
   if (jeu.type === "famille") for (const id of saisies.gagnants ?? []) pts[id] = jeu.bareme === "panel" ? Number(saisies.total) || 0 : pointsJeu;
   if (jeu.type === "carte" && item.lieu.lat != null) {
@@ -248,7 +256,7 @@ function vueBase(soiree, partie, e, commun) {
   if (jeu.type === "proche") {
     if (jeu.variante === "poids") { vue.q ||= "Rapporte un objet qui pèse…"; vue.cible = ecrire(item.reponse, jeu.unite); }
     if (reponse) {
-      vue.reponse = ecrire(item.reponse, jeu.unite);
+      vue.reponse = ecrire(item.reponse, jeu.unite); vue.compte = item.reponse == null ? null : { n: item.reponse, unite: jeu.unite };
       vue.lignes = soiree.joueurs.filter((j) => typeof saisies[j.id] === "number" && item.reponse != null)
         .map((j) => ({ nom: j.nom, couleur: j.couleur, valeur: ecrire(saisies[j.id], jeu.unite), ecart: ecart(saisies[j.id], item.reponse), points: pts[j.id] ?? 0 }))
         .sort((a, b) => a.ecart - b.ecart).map((l) => ({ ...l, ecart: l.ecart === 0 ? "exact !" : "à " + ecrire(l.ecart, jeu.unite) }));
@@ -285,6 +293,11 @@ function vueBase(soiree, partie, e, commun) {
     vue.q = ""; vue.ecoute = !reponse;
     if (reponse) { vue.reponse = item.titre; vue.artiste = item.artiste; vue.gagnants = gagnants; }
   }
+  if (jeu.type === "pub") {
+    vue.q ||= "Quelle est la marque ?"; vue.effet = "aucun";
+    vue.pub = { yt: idYoutube(item.lien), media: item.media, debut: item.debut || 0, coupe: item.coupe }; vue.media = null;
+    if (reponse) { vue.reponse = item.reponse; vue.gagnants = gagnants; }
+  }
   if (jeu.type === "ordre") {
     const rang = melange(item);
     if (reponse) { vue.solution = item.elements.map((el, i) => ({ lettre: LETTRES[rang.indexOf(i)], t: el.t, v: el.v })); vue.gagnants = gagnants; }
@@ -311,6 +324,7 @@ const FORMATS = {
   carte: () => '{"q":"question courte sans nommer le lieu, par exemple Où se trouve ce monument ?","lieu":{"nom":"lieu précis, ville, pays","lat": latitude décimale,"lng": longitude décimale},"note":"anecdote courte"}, avec des lieux très reconnaissables en photo',
   fausse: () => '{"q":"question surprenante à réponse courte peu connue, à laquelle on peut inventer des réponses crédibles","reponse":"vraie réponse, en quelques mots","note":"explication courte"}',
   blind: () => '{"titre":"titre exact de la chanson","artiste":"interprète le plus connu"}',
+  pub: () => '{"reponse":"marque","q":"","note":"le slogan, si tu en es certain"}, pour des publicités télévisées françaises célèbres',
   libre: () => '{"q":"titre court","texte":"une à trois phrases"}',
 };
 const CONSIGNES = "Tu prépares une soirée jeux en famille, en français. N'utilise que des faits dont tu es certain et non ambigus. Questions courtes, lisibles sur une télé, variées et amusantes. La question ne doit jamais contenir sa réponse.";
@@ -324,7 +338,7 @@ export function promptSoiree({ theme, niveau }) {
 }
 export function lireElements(type, brut) {
   if (!Array.isArray(brut)) return [];
-  return brut.filter((b) => b && typeof b === "object").map((b) => ({ ...nouvelElement(type, b), averifier: true })).filter((i) => i.q || i.titre || type === "proche");
+  return brut.filter((b) => b && typeof b === "object").map((b) => ({ ...nouvelElement(type, b), averifier: true })).filter((i) => i.q || i.titre || (type === "pub" && i.reponse) || type === "proche");
 }
 export function lireSoiree(brut) {
   const soiree = nouvelleSoiree(String(brut?.titre || "Soirée générée"));

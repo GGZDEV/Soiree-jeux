@@ -1,7 +1,7 @@
 import { h, mettre, pluriel } from "./dom.js";
 import * as P from "./plateforme.js";
 import { creerTv } from "./tv.js";
-import { etapes, position, nouvellePartie, classement, reponseTexte, vueTv, nombre, pointsItem, nouveauJoueur, camps, propositions, distance, ecrireKm, typo } from "./jeux.js";
+import { etapes, position, nouvellePartie, classement, reponseTexte, vueTv, nombre, pointsItem, nouveauJoueur, camps, propositions, distance, ecrireKm, typo, idYoutube } from "./jeux.js";
 import { creerCarte, creerRecherche } from "./carte.js";
 import { couleurDe } from "./styles.js";
 
@@ -57,9 +57,9 @@ export function creerTelecommande(el, etat) {
     const { jeu, item } = e, s0 = partie.saisies[item.id] ?? {};
     const poser = (jid, v) => { const m = (partie.saisies[item.id] ??= {}); if (v == null || v === false) delete m[jid]; else m[jid] = v; sauver(); };
     if (SAISIES[jeu.type]) return SAISIES[jeu.type](s, e);
-    const titres = { proche: jeu.variante === "poids" ? "Poids pesés" : "Réponses de chacun", quiz: "Qui a trouvé ?", ordre: "Combien de bien placés ?" };
+    const titres = { proche: jeu.variante === "poids" ? "Poids pesés" : "Réponses de chacun", quiz: "Qui a trouvé ?", pub: "Qui a trouvé ?", ordre: "Combien de bien placés ?" };
     mettre(saisie, h("h2", null, titres[jeu.type]), !s.joueurs.length && h("p", null, "Ajoute des joueurs plus bas pour compter les points."),
-      jeu.type === "quiz"
+      ["quiz", "pub"].includes(jeu.type)
         ? h("div.touches", null, s.joueurs.map((j) => h("button.joueurbtn", { style: { "--j": j.couleur }, "aria-pressed": String(!!s0[j.id]), onclick: (ev) => { const v = ev.currentTarget.getAttribute("aria-pressed") !== "true"; ev.currentTarget.setAttribute("aria-pressed", String(v)); poser(j.id, v); } }, j.nom)))
         : s.joueurs.map((j) => h("label.saisie", { style: { "--j": j.couleur } }, h("span", null, j.nom),
           jeu.type === "proche"
@@ -144,7 +144,8 @@ export function creerTelecommande(el, etat) {
       e.item?.q && h("p.q", null, typo(e.item.q)),
       rep && h("p.secret", null, e.type !== "reponse" ? "Réponse, visible par toi seul : " : "Réponse : ", h("b", null, rep)),
       e.type === "question" && e.item.note && h("p.fil", null, e.item.note),
-      e.item?.media?.genre === "video" && e.type === "question" && h("div.ligne", null, h("button", { disabled: !tv, onclick: () => commander({ t: "video" }) }, "Lecture / pause"), h("button", { disabled: !tv, onclick: () => commander({ t: "video", debut: true }) }, "Depuis le début")),
+      e.jeu?.type === "pub" && h("div.ligne", null, e.type === "question" && h("button.primaire", { disabled: !tv, onclick: () => commander({ t: "pub" }) }, "Lancer la pub"), e.type === "reponse" && h("button", { disabled: !tv, onclick: () => commander({ t: "pubfin" }) }, "Revoir la fin"), h("button", { disabled: !tv, onclick: () => commander({ t: "pubpause" }) }, "Pause"), !P.youtubePossible && !e.item.media && idYoutube(e.item.lien) && h("a.bouton", { href: "https://youtu.be/" + idYoutube(e.item.lien) + (e.item.debut ? "?t=" + e.item.debut : ""), target: "_blank", rel: "noopener" }, "Ouvrir sur ce téléphone")),
+      e.jeu?.type !== "pub" && e.item?.media?.genre === "video" && e.type === "question" && h("div.ligne", null, h("button", { disabled: !tv, onclick: () => commander({ t: "video" }) }, "Lecture / pause"), h("button", { disabled: !tv, onclick: () => commander({ t: "video", debut: true }) }, "Depuis le début")),
       e.type === "question" && e.jeu.type !== "libre" && h("div.ligne", null, h("button", { disabled: !tv, onclick: () => commander({ t: "chrono", s: e.jeu.chrono || 30 }) }, `Chrono ${e.jeu.chrono || 30} s`), h("button", { disabled: !tv, onclick: () => commander({ t: "stopchrono" }) }, "Arrêter le chrono")));
     el.style.setProperty("--c", couleurDe(e.jeu?.type));
     dessinerSaisie(s, e);

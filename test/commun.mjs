@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import assertBase from "node:assert/strict";
 export const assert = assertBase;
 const { chromium } = createRequire(import.meta.url)("playwright");
-const types = { html: "text/html", js: "text/javascript", css: "text/css", jpg: "image/jpeg", woff2: "font/woff2", json: "application/json" };
+const types = { html: "text/html", js: "text/javascript", css: "text/css", jpg: "image/jpeg", webp: "image/webp", woff2: "font/woff2", json: "application/json" };
 const srv = createServer(async (q, r) => { const f = q.url.split("?")[0].slice(1) || "index.html"; try { const d = await readFile(new URL("../app/" + f, import.meta.url)); r.writeHead(200, { "Content-Type": types[f.split(".").pop()] }); r.end(d); } catch { r.writeHead(404).end(); } }).listen(0);
 export const S = process.env.SHOTS;
 export const base = `http://localhost:${srv.address().port}/`;

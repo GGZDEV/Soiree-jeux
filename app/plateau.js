@@ -14,6 +14,7 @@ export function creerPlateau(anime) {
   const toile = document.createElement("canvas"); toile.className = "plateautv"; toile.width = W; toile.height = H; toile.setAttribute("aria-hidden", "true");
   const c = toile.getContext("2d"), fixe = !anime || matchMedia("(prefers-reduced-motion: reduce)").matches;
   let teinte = rvb("#2b5bff"), cible = teinte, ombre = teinte, mode = "calme", debut = 0, faute = -9, boucle = 0, dernier = 0;
+  const grains = Array.from({ length: 26 }, (_, i) => ({ x: Math.random() * W, y: Math.random() * H, r: 0.7 + ((i * 7) % 5) * 0.45, v: 2.2 + ((i * 13) % 6), p: i * 1.9 }));
   function dessiner(ms) {
     const t = ms / 1000, age = t - debut, rouge = Math.max(0, 1 - (t - faute) / 1.1);
     teinte = fixe ? cible : teinte.map((x, i) => x + (cible[i] - x) * 0.12);
@@ -33,6 +34,10 @@ export function creerPlateau(anime) {
       c.fillStyle = r; c.globalAlpha = b * 0.38; c.fillRect(x - l * 0.6, SOL + 1, l * 1.2, h * 0.6);
     }
     for (const [k, w] of [[1, 2], [0.72, 1]]) { c.globalAlpha = 0.5 * k; c.strokeStyle = mele(col, BLANC, 0.35); c.lineWidth = w; c.beginPath(); c.ellipse(W / 2, H * 0.9, W * 0.45 * k, H * 0.15 * k, 0, 0, 7); c.stroke(); }
+    for (const g of grains) { // poussières de lumière qui montent lentement
+      const y = H - ((g.y + (fixe ? 0 : t * g.v)) % H), x = g.x + Math.sin((fixe ? 0 : t * 0.35) + g.p) * 9;
+      c.globalAlpha = (0.16 + 0.2 * (0.5 + 0.5 * Math.sin((fixe ? 0 : t * 0.9) + g.p))) * Math.min(1, y / 60); c.fillStyle = mele(col, BLANC, 0.6); c.beginPath(); c.arc(x, y, g.r, 0, 7); c.fill();
+    }
     const fort = mode === "joie" || mode === "generique" ? 1 : 0.35;
     for (let i = 0; i < 6; i++) {
       const x = (W * (i + 0.5)) / 6, inc = Math.sin((fixe ? 1 : t) * (0.35 + 0.5 * fort) + i * 1.7) * 90, g = c.createLinearGradient(0, 0, 0, H * 0.85);
