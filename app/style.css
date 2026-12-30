@@ -99,10 +99,10 @@ small{font-size:15px;color:var(--gris)}
 
 /* Télécommande : la fiche du présentateur */
 body[data-page=telecommande]{color-scheme:dark;background:#0a0c20;color:#f2f4ff}
-#telecommande{--gris:#aab1da;max-width:540px;margin:0 auto;padding:0 18px 130px}
+#telecommande{--gris:#aab1da;max-width:540px;margin:0 auto;padding:0 18px calc(100px + env(safe-area-inset-bottom))}
 #telecommande header{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 -18px;padding:14px 18px;background:#0a0c20}header strong{font-size:21px;font-weight:600;line-height:1.2}
 .lien{flex:none;font-weight:500}.lien::before{content:"";display:inline-block;width:11px;height:11px;margin-inline-end:8px;border-radius:50%;background:#ff4438}.lien.ok::before{background:#37d67a}
-#telecommande section{display:grid;gap:12px;padding:8px 0 28px}
+#telecommande section{display:grid;gap:12px;padding:8px 0 28px}#telecommande section:last-of-type{padding-bottom:8px}
 #telecommande button:not(.danger,.primaire,[aria-pressed=true]),#telecommande .bouton{background:#20264f;color:#f2f4ff}#telecommande button:hover:not(:disabled,.danger,.primaire,[aria-pressed=true]){background:#2c3468}
 #telecommande :is(.primaire,[aria-pressed=true]),#telecommande :is(.primaire,[aria-pressed=true]):hover:not(:disabled){background:#fff;color:#0a0c20}
 #telecommande .barre .primaire,#telecommande .barre .primaire:hover:not(:disabled){background:var(--c);color:#0a0b1a}

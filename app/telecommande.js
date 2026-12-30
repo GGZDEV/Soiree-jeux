@@ -1,7 +1,7 @@
 import { h, mettre, pluriel } from "./dom.js";
 import * as P from "./plateforme.js";
 import { creerTv } from "./tv.js";
-import { etapes, position, nouvellePartie, classement, reponseTexte, vueTv, nombre, pointsItem, nouveauJoueur, camps, nomCamp, manche, jouerManche, gagnantsManche, CAMPS, ERREURS_MAX, propositions, distance, ecrireKm, typo } from "./jeux.js";
+import { etapes, position, nouvellePartie, classement, reponseTexte, vueTv, nombre, pointsItem, nouveauJoueur, camps, nomCamp, manche, jouerManche, gagnantsManche, CAMPS, ERREURS_MAX, propositions, distance, ecrireKm } from "./jeux.js";
 import { creerCarte, creerRecherche } from "./carte.js";
 import { couleurDe } from "./styles.js";
 
@@ -78,7 +78,7 @@ export function creerTelecommande(el, etat) {
       const tete = m.a.total === m.b.total ? "" : m.a.total > m.b.total ? "a" : "b", points = pluriel(jeu.points, "point");
       const bilan = tete ? `${nom(tete)} ${m.finie || !enJeu ? "gagne la manche" : "est en tête"} : ${points}.` : m.a.total ? `Égalité : ${points} pour chaque équipe.` : "Aucun point du panel pour l'instant.";
       mettre(saisie, besoin(s),
-        h("details", { open: !d.main && enJeu && jeu.items[0] === item }, h("summary", null, "Les deux équipes"), s.joueurs.map((j) => h("div.saisie", { style: { "--j": j.couleur } }, h("span", null, j.nom), h("select", { "aria-label": "Camp de " + j.nom, onchange: (ev) => { ev.target.blur(); changerCamp(j, ev.target.value); } }, [["a", "Camp 1"], ["b", "Camp 2"]].map(([v, n]) => h("option", { value: v, selected: c[j.id] === v }, n)))))),
+        !d.main && enJeu && jeu.items[0] === item && h("details", { open: true }, h("summary", null, "Les deux équipes"), s.joueurs.map((j) => h("div.saisie", { style: { "--j": j.couleur } }, h("span", null, j.nom), h("select", { "aria-label": "Camp de " + j.nom, onchange: (ev) => { ev.target.blur(); changerCamp(j, ev.target.value); } }, [["a", "Camp 1"], ["b", "Camp 2"]].map(([v, n]) => h("option", { value: v, selected: c[j.id] === v }, n)))))),
         h("h2", null, enJeu ? "Qui a la main ?" : "Points du panel"),
         h("div.touches.campsbtn", { role: "group", "aria-label": "Qui a la main ?" }, CAMPS.map((k) => h("button", { disabled: !enJeu || m[k].erreurs >= ERREURS_MAX, "aria-pressed": String(enJeu && m.main === k), onclick: () => jouer({ main: k }) },
           h("span", null, nom(k)), h("b", null, String(m[k].total)), h("small", null, m[k].erreurs >= ERREURS_MAX ? "Éliminée, 3 erreurs" : `${pluriel(m[k].erreurs, "erreur")} sur ${ERREURS_MAX}`)))),
@@ -135,14 +135,13 @@ export function creerTelecommande(el, etat) {
     choix.hidden = !choisir; corps.hidden = barre.hidden = choisir;
     if (choisir) return dessinerChoix();
 
-    const liste = etapes(s), i = position(liste, partie), e = liste[i], suite = liste[i + 1], avant = liste[i - 1];
+    const liste = etapes(s), i = position(liste, partie), e = liste[i], suite = liste[i + 1], avant = liste[i - 1], commencee = e.type !== "accueil"; // une fois partie, la fiche ne garde que ce qui sert à animer
     if (apercu.open) miniTv.montrer(vueTv(s, partie));
     const rang = e.jeu ? s.jeux.indexOf(e.jeu) + 1 : 0;
-    const nomEtape = { accueil: "Accueil", intro: "Présentation du jeu", scores: "Scores", fin: "Classement final", question: e.nom, vote: e.nom, reponse: e.nom }[e.type];
+    const nomEtape = { accueil: "Accueil", intro: "Présentation du jeu", scores: "Scores", fin: "Classement final" }[e.type];
     const rep = e.item ? reponseTexte(e.jeu, e.item) : "";
-    mettre(actuel, h("p.fil", null, e.jeu ? `Jeu ${rang} sur ${s.jeux.length}, ${e.jeu.titre}` : "Soirée"), h("h2", null, nomEtape),
+    mettre(actuel, h("p.fil", null, e.jeu ? `Jeu ${rang} sur ${s.jeux.length}, ${e.jeu.titre}` : "Soirée"), !e.item && h("h2", null, nomEtape),
       partie.ecran && h("div.ligne.alerte", null, h("span", null, partie.ecran === "noir" ? "La TV affiche un écran noir." : "La TV affiche les scores."), h("button", { onclick: () => { partie.ecran = ""; sauver(); } }, "Reprendre")),
-      e.item?.q && h("p.q", null, typo(e.item.q)),
       rep && h("p.secret", null, e.type !== "reponse" ? "Réponse, visible par toi seul : " : "Réponse : ", h("b", null, rep)),
       e.type === "question" && e.item.note && h("p.fil", null, e.item.note),
       e.jeu?.type === "pub" && h("div.ligne", null, e.type === "question" && h("button.primaire", { disabled: !tv, onclick: () => commander({ t: "pub" }) }, "Lancer la pub"), e.type === "reponse" && h("button", { disabled: !tv, onclick: () => commander({ t: "pubfin" }) }, "Revoir la fin"), h("button", { disabled: !tv, onclick: () => commander({ t: "pubpause" }) }, "Pause")),
@@ -156,13 +155,13 @@ export function creerTelecommande(el, etat) {
     if (!scores.contains(document.activeElement) || document.activeElement.tagName !== "INPUT") {
       const champ = h("input", { placeholder: "Nom du joueur ou de l'équipe", "aria-label": "Nom du joueur ou de l'équipe", maxLength: 30 });
       mettre(scores, h("h2", null, "Scores"), classement(s, partie).map((l) => h("div.score", { style: { "--j": l.couleur } }, h("span", null, l.nom, gagnes[l.id] ? h("em", null, ` +${gagnes[l.id]} ${partie.reveles.includes(e.item.id) ? "sur cette question" : "à la révélation"}`) : null), h("button", { "aria-label": "Retirer un point à " + l.nom, onclick: () => ajuster(l.id, -1) }, "−"), h("b", null, String(l.points)), h("button", { "aria-label": "Ajouter un point à " + l.nom, onclick: () => ajuster(l.id, 1) }, "+"))),
-        h("form.ligne", { onsubmit: (ev) => { ev.preventDefault(); const nom = champ.value.trim(); if (!nom) return; champ.blur(); const maj = structuredClone(s); maj.joueurs.push(nouveauJoueur(nom, maj.joueurs.length)); maj.maj = Date.now(); etat.soirees = etat.soirees.map((x) => (x.id === s.id ? maj : x)); P.sauverSoiree(maj); dessiner(); } }, champ, h("button", null, "Ajouter")));
+        (!commencee || !s.joueurs.length) && h("form.ligne", { onsubmit: (ev) => { ev.preventDefault(); const nom = champ.value.trim(); if (!nom) return; champ.blur(); const maj = structuredClone(s); maj.joueurs.push(nouveauJoueur(nom, maj.joueurs.length)); maj.maj = Date.now(); etat.soirees = etat.soirees.map((x) => (x.id === s.id ? maj : x)); P.sauverSoiree(maj); dessiner(); } }, champ, h("button", null, "Ajouter")));
     }
     const basculer = (v) => () => { partie.ecran = partie.ecran === v ? "" : v; sauver(); };
     mettre(effets, h("h2", null, "Effets"), tv && !tv.son && h("p", null, "Pour entendre les sons, clique une fois sur l'écran TV."),
       h("div.touches", null, [["Tambour", "tambour"], ["Ta-da", "tada"], ["Buzzer", "buzzer"], ["Bravo", "bravo"]].map(([n, nom]) => h("button", { disabled: !tv, onclick: () => commander({ t: "son", nom }) }, n)),
         h("button", { disabled: !tv, onclick: () => commander({ t: "confettis" }) }, "Confettis"), h("button", { "aria-pressed": String(partie.ecran === "scores"), onclick: basculer("scores") }, "Scores à l'écran"), h("button", { "aria-pressed": String(partie.ecran === "noir"), onclick: basculer("noir") }, "Écran noir")));
-    if (!plan.contains(document.activeElement)) mettre(plan, h("h2", null, "Aller à"), h("select", { "aria-label": "Aller à une étape", onchange: (ev) => { ev.target.blur(); aller(ev.target.value); } },
+    if (!plan.contains(document.activeElement)) mettre(plan, !commencee && h("h2", null, "Aller à"), !commencee && h("select", { "aria-label": "Aller à une étape", onchange: (ev) => { ev.target.blur(); aller(ev.target.value); } },
       liste.map((x) => h("option", { value: x.cle, selected: x === e }, x.type === "intro" || !x.jeu || x.jeu.type === "libre" ? x.nom : "\u2003" + x.nom + (x.item?.q ? " : " + x.item.q.slice(0, 45) : "")))),
       h("div.ligne", null, h("button", { onclick: () => { choixForce = true; dessiner(); scrollTo(0, 0); } }, "Changer de soirée"), h("a.bouton", { href: "#soiree-" + s.id }, "Modifier la soirée")));
 
