@@ -20,7 +20,7 @@ export function creerTelecommande(el, etat) {
 
   function ouvrir(nouvelId) {
     if (nouvelId === id) return;
-    quitter(); id = nouvelId; partie = null; signature = "";
+    quitter(); id = nouvelId; partie = null; signature = ""; aConfirmer = "";
     quitter = id && P.services.db ? P.ecouterPartie(id, (p) => { partie = p ? { ...nouvellePartie(), ...structuredClone(p) } : nouvellePartie(); dessiner(); }) : () => {};
   }
   function lancer(s, zero) {
@@ -32,9 +32,14 @@ export function creerTelecommande(el, etat) {
     dessiner(); scrollTo(0, 0);
   }
   function aller(cle) {
-    partie.etape = cle; partie.ecran = "";
+    partie.etape = cle; partie.ecran = ""; aConfirmer = "";
     if (cle.endsWith("/r") && !partie.reveles.includes(cle.slice(0, -2))) partie.reveles.push(cle.slice(0, -2));
     sauver(); scrollTo(0, 0);
+  }
+
+  function terminer() {
+    P.terminer(id); etat.live = null; choixForce = false;
+    ouvrir(null); dessiner(); scrollTo(0, 0);
   }
 
   function dessinerChoix() {
@@ -166,8 +171,14 @@ export function creerTelecommande(el, etat) {
       liste.map((x) => h("option", { value: x.cle, selected: x === e }, x.type === "intro" || !x.jeu || x.jeu.type === "libre" ? x.nom : "\u2003" + x.nom + (x.item?.q ? " : " + x.item.q.slice(0, 45) : "")))),
       h("div.ligne", null, h("button", { onclick: () => { choixForce = true; dessiner(); scrollTo(0, 0); } }, "Changer de soirée"), h("a.bouton", { href: "#soiree-" + s.id }, "Modifier la soirée")));
 
-    const texteSuite = !suite ? "Terminé" : suite.type === "vote" ? "Passer au vote" : suite.type === "reponse" ? "Révéler la réponse" : suite.type === "scores" ? "Voir les scores" : suite.type === "fin" ? "Classement final" : suite.type === "intro" ? "Jeu suivant" : e.type === "intro" ? "Première question" : suite.jeu.type === "libre" ? "Écran suivant" : "Question suivante";
-    mettre(barre, h("button", { disabled: !avant, onclick: () => aller(avant.cle) }, "Retour"), h("button.primaire", { disabled: !suite, onclick: () => aller(suite.cle) }, texteSuite));
+    if (!suite) {
+      const demander = (v) => () => { aConfirmer = v; dessiner(); };
+      return aConfirmer === "fin"
+        ? mettre(barre, h("button", { onclick: demander("") }, "Annuler"), h("button.primaire", { onclick: terminer }, "Effacer les scores"))
+        : mettre(barre, h("button", { disabled: !avant, onclick: () => aller(avant.cle) }, "Retour"), h("button.primaire", { onclick: demander("fin") }, "Revenir au début"));
+    }
+    const texteSuite = suite.type === "vote" ? "Passer au vote" : suite.type === "reponse" ? "Révéler la réponse" : suite.type === "scores" ? "Voir les scores" : suite.type === "fin" ? "Classement final" : suite.type === "intro" ? "Jeu suivant" : e.type === "intro" ? "Première question" : suite.jeu.type === "libre" ? "Écran suivant" : "Question suivante";
+    mettre(barre, h("button", { disabled: !avant, onclick: () => aller(avant.cle) }, "Retour"), h("button.primaire", { onclick: () => aller(suite.cle) }, texteSuite));
   }
   apercu.ontoggle = () => { if (partie) dessiner(); };
   return {

@@ -124,7 +124,7 @@ summary{min-height:46px;padding:10px 0;font-weight:500;cursor:pointer}details[op
 /* ===== Le plateau. Tout est proportionnel à la hauteur de l'écran (cqh). ===== */
 body[data-page=tv]{overflow:hidden;background:#000}
 #tv{position:relative;display:grid;place-items:center;height:100vh}#ecran{width:min(100vw,177.78vh)}
-#activer{position:absolute;bottom:2.5vh;right:2.5vh;background:#fff}
+#activer,#recommencer{position:absolute;bottom:2.5vh;right:2.5vh;background:#fff}#recommencer{inset:2.5vh auto auto 2.5vh}#recommencer.danger{background:#c4161c;color:#fff}
 .tv{--nuit:#070814;position:relative;container-type:size;width:100%;aspect-ratio:16/9;overflow:hidden;background:var(--nuit);color:#fff}
 .plateautv{position:absolute;inset:0;width:100%;height:100%}.tv[data-type=noir]>*{display:none}.tv[data-type=noir]{background:#000}
 .scene{position:absolute;inset:12% 6% 5%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3cqh;text-align:center}

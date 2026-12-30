@@ -25,6 +25,16 @@ function dessinerTv() {
   tv.montrer(vueTv(partie && s, partie));
   if (partie?.etape !== etapeVue) { etapeVue = partie?.etape; const [id, face] = (etapeVue ?? "").split("/"); if (face === "q") P.precharger(s?.jeux.flatMap((j) => j.items).find((i) => i.id === id)?.mediaR); }
   $("activer").hidden = actif();
+  const fini = !!s && partie?.etape === "fin" && partie.ecran !== "noir";
+  if (!fini || $("recommencer").hidden) confirmer(false);
+  $("recommencer").hidden = !fini;
+}
+/** Le bouton de fin sur la TV demande un second appui, et l'oublie après quelques secondes. */
+let oubli;
+function confirmer(oui) {
+  const b = $("recommencer"); clearTimeout(oubli);
+  b.classList.toggle("danger", oui); b.textContent = oui ? "Effacer les scores ? Appuie encore pour confirmer" : "Revenir au début";
+  if (oui) oubli = setTimeout(confirmer, 6000, false);
 }
 function route() {
   const nom = location.hash.slice(1);
@@ -50,6 +60,11 @@ P.sur("tv", (t) => tele.surTv(t));
 P.sur("cmd", (c) => { if (page === "tv") tv.commande(c); });
 P.sur("pret", () => { annoncer(); editeur.services(); tout(); });
 $("reessayer").onclick = P.reessayer;
+$("recommencer").onclick = (ev) => {
+  ev.stopPropagation(); // pas de plein écran ici
+  if (!ev.currentTarget.classList.contains("danger")) return confirmer(true);
+  P.terminer(partieId);
+};
 $("tv").onclick = async () => {
   if (page !== "tv") return;
   const premier = !actif();
