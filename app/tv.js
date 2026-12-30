@@ -2,6 +2,7 @@ import { h, mettre } from "./dom.js";
 import { urlMedia } from "./plateforme.js";
 import { jouer, actif } from "./sons.js";
 import { LETTRES } from "./jeux.js";
+import { dessin, suspension, buffet } from "./decor.js";
 const PAGE = "https://claude.ai/artifact/FdrBD5DgJ1Et9x5vXjzBPD";
 
 const taille = (t = "") => (t.length < 45 ? "g1" : t.length < 100 ? "g2" : t.length < 180 ? "g3" : "g4");
@@ -60,7 +61,7 @@ const CONTENU = {
 function tableau(v, titre) {
   const max = Math.max(1, ...v.lignes.map((l) => l.points));
   return [h("div.centre.large", null, h("h1.g2", null, titre), h("ul.scores", null, v.lignes.map((l) =>
-    h(l.rang === 1 && l.points > 0 ? "li.premier" : "li", { style: { "--j": l.couleur, "--l": Math.max(0, l.points / max) * 100 + "%" } }, h("i"), h("span", null, `${l.rang}. ${l.nom}`), h("b", null, String(l.points))))))];
+    h(l.rang === 1 && l.points > 0 ? "li.premier" : "li", { style: { "--j": l.couleur, "--l": 8 + Math.max(0, l.points / max) * 92 + "%" } }, h("span", null, l.nom), h("div.piste", null, h("i")), h("b", null, String(l.points))))))];
 }
 
 /** Un écran TV dans `el`. `muet` : simple aperçu, sans son ni lecture automatique. */
@@ -68,12 +69,12 @@ export function creerTv(el, { muet = false } = {}) {
   let derniere = "", vue = null, minuteur;
   const scene = h("div.scene"), chrono = h("div.chrono", { hidden: true }), effets = h("div.effets");
   el.classList.add("tv");
-  mettre(el, h("div.projecteurs", { "aria-hidden": "true" }, h("i"), h("i"), h("i")), scene, chrono, effets);
+  mettre(el, h("div.papier"), h("div.lumiere"), dessin("lampe", suspension), dessin("buffet", buffet), effets, scene, chrono);
   const son = (nom) => { if (!muet && vue?.sons !== false) jouer(nom); };
   function arreterChrono() { clearInterval(minuteur); chrono.hidden = true; }
   function confettis() {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const lot = Array.from({ length: 70 }, (_, i) => h("i", { style: { left: Math.random() * 100 + "%", background: ["#ffc93c", "#4fd1c5", "#ff6b5e", "#fff8e7"][i % 4], "animation-delay": Math.random() * 0.9 + "s", "animation-duration": 2 + Math.random() * 2 + "s" } }));
+    const lot = Array.from({ length: 46 }, (_, i) => h("i", { style: { left: Math.random() * 100 + "%", background: ["#f3cf7a", "#e8a598", "#fff1dc", "#b5483a", "#9fb89a"][i % 5], "--t": 1.6 + Math.random() * 2.6 + "cqh", "animation-delay": Math.random() * 0.9 + "s", "animation-duration": 2 + Math.random() * 2 + "s" } }));
     effets.append(...lot);
     setTimeout(() => lot.forEach((e) => e.remove()), 5200);
   }

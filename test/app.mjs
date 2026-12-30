@@ -8,7 +8,9 @@ const types = { html: "text/html", js: "text/javascript", css: "text/css" };
 const srv = createServer(async (q, r) => { const f = q.url.split("?")[0].slice(1) || "index.html"; try { const d = await readFile(new URL("../app/" + f, import.meta.url)); r.writeHead(200, { "Content-Type": types[f.split(".").pop()] }); r.end(d); } catch { r.writeHead(404).end(); } }).listen(0);
 const base = `http://localhost:${srv.address().port}/`, S = process.env.SHOTS;
 const nav = await chromium.launch(), ctx = await nav.newContext({ viewport: { width: 1440, height: 900 } });
-await ctx.route(/googleapis/, (r) => r.abort());
+const police = async (n) => (await readFile(new URL("../node_modules/@fontsource/" + n + "-normal.woff2", import.meta.url))).toString("base64");
+const css = (await Promise.all([["Caprasimo", 400, "caprasimo/files/caprasimo-latin-400"], ["Karla", 400, "karla/files/karla-latin-400"], ["Karla", 700, "karla/files/karla-latin-700"]].map(async ([f, w, n]) => `@font-face{font-family:${f};font-weight:${w};src:url(data:font/woff2;base64,${await police(n)})}`))).join("");
+await ctx.route(/googleapis/, (r) => r.fulfill({ contentType: "text/css", body: css }));
 await ctx.addInitScript(() => { window.simulerClaude = async (p) => p.includes('"titre"') ? { titre: "Soirée cinéma", quiz: [{ mode: "qcm", q: "Qui a réalisé Titanic ?", choix: ["Spielberg", "Cameron", "Lucas", "Besson"], bonne: 1 }], calories: [{ q: "Pop-corn, 50 g ?", reponse: 190 }] } : [{ mode: "libre", q: "Question générée ?", reponse: "Oui" }, { mode: "qcm", q: "Autre ?", choix: ["A", "B", "C", "D"], bonne: 2 }]; });
 const erreurs = [];
 const page = async (h, w, ht) => { const p = await ctx.newPage(); p.on("pageerror", (e) => erreurs.push(h + " " + e.message)); p.setDefaultTimeout(6000); await p.setViewportSize({ width: w, height: ht }); await p.goto(base + h); return p; };
@@ -48,7 +50,7 @@ const tv = await page("#tv", 1280, 720), tel = await page("#telecommande", 390, 
 await texte(tv, "#ecran", "choisis ta soirée"); await tv.click("#activer"); await texte(tel, ".lien", "TV reliée");
 await photo(tel, "choix");
 await tel.click(".carte:has-text('exemple') >> text=Ouvrir");
-await texte(tv, "#ecran", "Équipe rouge"); await photo(tv, "tv-accueil");
+await texte(tv, "#ecran", "Équipe rouge"); await tv.waitForTimeout(900); await photo(tv, "tv-accueil");
 const suivant = () => tel.click(".barre .primaire");
 await suivant(); await texte(tv, "#ecran", "Culture générale"); await suivant(); await texte(tv, "#ecran", "Canberra");
 await tv.waitForTimeout(500); await photo(tv, "tv-question");
@@ -63,7 +65,7 @@ assert(!(await tv.textContent("#ecran")).includes("240"));
 await suivant(); await texte(tv, ".gagne", "Équipe verte"); await texte(tv, ".gagne", "+2"); await tv.waitForTimeout(700); await photo(tv, "tv-proche");
 // Reprise après rechargement des deux écrans
 await tv.reload(); await tel.reload(); await texte(tv, ".gagne", "Équipe verte"); await texte(tel, ".barre", "Question suivante");
-await tel.click("[aria-label='Ajouter un point à Équipe rouge']"); await tel.click("text=Scores à l'écran"); await texte(tv, "#ecran", "Les scores"); await tv.waitForTimeout(500); await photo(tv, "tv-scores"); await tel.click("text=Reprendre");
+await tel.click("[aria-label='Ajouter un point à Équipe rouge']"); await tel.click("text=Scores à l'écran"); await texte(tv, "#ecran", "Les scores"); await tv.waitForTimeout(1500); await photo(tv, "tv-scores"); await tel.click("text=Reprendre");
 const plan = tel.locator("[aria-label='Aller à une étape']");
 const vers = async (t) => plan.selectOption(await plan.locator("option", { hasText: t }).first().getAttribute("value"));
 await vers("qui pèse");
@@ -71,7 +73,13 @@ await texte(tv, "#ecran", "2,3 kg").catch(async (e) => { console.log(await tv.te
 await vers("plus ancien"); await texte(tv, "#ecran", "tour Eiffel");
 await tel.locator(".saisie select").first().selectOption("4"); await suivant(); await texte(tv, ".suite", "1889"); await tv.waitForTimeout(2200); await photo(tv, "tv-ordre");
 await suivant(); await suivant(); await texte(tv, "#ecran", "Classement final"); await texte(tv, ".premier", "Équipe rouge");
+if (S) for (const a of ["fete", "jungle", "nuit"]) {
+  const [e, p] = [await page("#tv", 1280, 720), a];
+  await e.evaluate((p) => { for (const k of Object.keys(localStorage)) if (k.startsWith("doc-soirees/")) { const s = JSON.parse(localStorage[k]); s.ambiance = p; localStorage[k] = JSON.stringify(s); } for (const k of Object.keys(localStorage)) if (k.startsWith("doc-parties/")) { const s = JSON.parse(localStorage[k]); const so = JSON.parse(localStorage["doc-soirees/" + k.slice(12)]); s.etape = p === "fete" ? so.jeux[1].id : p === "jungle" ? so.jeux[0].items[0].id + "/r" : "fin"; localStorage[k] = JSON.stringify(s); } }, p);
+  await e.reload(); await e.waitForTimeout(3500); await photo(e, "decor-" + a); await e.close();
+}
 // Mobile
+const ml = await page("", 390, 844); await ml.waitForTimeout(400); await debord(ml, "liste mobile"); await photo(ml, "mobile-liste");
 const mob = await page("", 390, 844); await mob.click(".carte:has-text('Léa') >> text=Modifier"); await debord(mob, "éditeur mobile"); await mob.click(".noeud.item"); await mob.waitForTimeout(600); await photo(mob, "mobile"); await debord(mob, "question mobile");
 await pc.bringToFront(); await pc.click(".carte:has-text('cinéma') >> text=Supprimer"); await pc.click(".danger"); await pc.waitForFunction(() => !document.querySelector(".cartes").textContent.includes("cinéma"));
 assert.deepEqual(erreurs, []);

@@ -1,6 +1,6 @@
 // Modèle et règles : aucune dépendance au navigateur, réutilisable tel quel côté serveur.
 export const uid = () => Math.random().toString(36).slice(2, 10);
-const COULEURS = ["#ffc93c", "#4fd1c5", "#ff6b5e", "#a78bfa", "#7ee081", "#ff9ecb", "#6cb8ff", "#ffa94d"];
+const COULEURS = ["#f0bf55", "#ee9d90", "#93bfa0", "#8db9d6", "#e58548", "#bda4d4", "#d9d089", "#d76a5c"];
 
 export const TYPES = {
   proche: { nom: "Au plus proche", aide: "Chacun donne un nombre, le plus proche marque." },
@@ -14,7 +14,7 @@ export const VARIANTES = {
   poids: { nom: "Poids à rapporter", unite: "kg", regle: "Rapporte un objet du bon poids. Le plus proche marque !" },
 };
 export const EFFETS = { aucun: "Aucun", flou: "Floue, puis nette", zoom: "Très zoomée, puis entière", cases: "Cachée par des cases" };
-export const AMBIANCES = { plateau: "Plateau télé", fete: "Fête", jungle: "Jungle", nuit: "Nuit étoilée" };
+export const AMBIANCES = { plateau: "Salon du soir", fete: "Coin du feu", jungle: "Dimanche matin", nuit: "Nuit d'hiver" };
 
 export const nouveauJoueur = (nom, i) => ({ id: uid(), nom, couleur: COULEURS[i % COULEURS.length] });
 
@@ -228,7 +228,7 @@ export function lireSoiree(brut) {
 export function exemple() {
   const s = nouvelleSoiree("Soirée d'exemple");
   s.joueurs = ["Équipe rouge", "Équipe bleue", "Équipe verte"].map(nouveauJoueur);
-  s.joueurs.forEach((j, i) => (j.couleur = ["#ff6b5e", "#6cb8ff", "#7ee081"][i]));
+  s.joueurs.forEach((j, i) => (j.couleur = ["#e07a6b", "#8db9d6", "#93bfa0"][i]));
   const jeu = (type, variante, titre, items) => { const j = nouveauJeu(type, variante); if (titre) j.titre = titre; j.items = items.map((i) => nouvelElement(type, i)); return j; };
   s.jeux = [
     jeu("quiz", undefined, "", [
