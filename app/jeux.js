@@ -7,7 +7,7 @@ export const TYPES = {
   proche: { nom: "Au plus proche", aide: "Chacun donne un nombre, le plus proche marque." },
   quiz: { nom: "Culture générale", aide: "Questions à choix multiples ou libres." },
   ordre: { nom: "Le bon ordre", aide: "Classer 4 à 6 éléments sur papier." },
-  famille: { nom: "Une famille en or", aide: "Deux camps, les réponses du panel cachées, trois erreurs et vol." },
+  famille: { nom: "Une famille en or", aide: "Deux équipes, les réponses du panel cachées. Une erreur passe la main, trois éliminent." },
   carte: { nom: "Retrouve où c'est", aide: "Une photo, chacun place le lieu sur la carte." },
   fausse: { nom: "La fausse réponse", aide: "Inventer une réponse et piéger les autres." },
   blind: { nom: "Blind test", aide: "Des extraits musicaux, titre et artiste à trouver." },
@@ -21,8 +21,8 @@ export const VARIANTES = {
 };
 export const EFFETS = { aucun: "Aucun", flou: "Floue, puis nette", zoom: "Très zoomée, puis entière", cases: "Cachée par des cases" };
 const REGLES = {
-  quiz: "Écoute bien la question…", ordre: "Remets tout dans le bon ordre !", famille: "Trouve les réponses les plus données par le panel. Trois erreurs, et l'autre camp peut voler la manche.",
-  carte: "Regarde la photo et dis où c'est. Plus tu es près, plus tu marques.", fausse: "Écris une fausse réponse crédible, puis trouve la vraie.", blind: "Écoute, et trouve le titre et l'artiste.", pub: "Regarde bien la pub. Elle s'arrête juste avant la marque !",
+  quiz: "Écoute bien la question…", ordre: "Remets tout dans le bon ordre !", famille: "Trouve les réponses les plus données par le panel. Une erreur passe la main, trois erreurs éliminent de la manche.",
+  carte: "Regarde la photo et dis où c'est. Plus tu es près, plus tu marques.", fausse: "Une seule réponse est vraie. Trouve-la parmi les fausses.", blind: "Écoute, et trouve le titre et l'artiste.", pub: "Regarde bien la pub. Elle s'arrête juste avant la marque !",
 };
 
 export const nouveauJoueur = (nom, i) => ({ id: uid(), nom, couleur: COULEURS[i % COULEURS.length] });
@@ -58,7 +58,7 @@ export function nouveauJeu(type, variante = "classique") {
   const jeu = { id: uid(), type, titre: type === "proche" && variante !== "classique" ? VARIANTES[variante].nom : TYPES[type].nom, points: 1, bonus: 1, chrono: 0, items: [nouvelElement(type)] };
   if (type === "proche") Object.assign(jeu, { variante, unite: VARIANTES[variante].unite });
   if (type === "ordre") jeu.bonus = 2;
-  if (type === "famille") Object.assign(jeu, { points: 3, bareme: "fixe" });
+  if (type === "famille") jeu.points = 3;
   if (type === "carte") Object.assign(jeu, { d3: 100, d2: 500, d1: 1500 });
   if (type === "fausse") jeu.points = 2;
   return jeu;
@@ -143,6 +143,8 @@ export function distance(a, b) {
 export const ecrireKm = (km) => (km < 1 ? "moins de 1" : ecrire(km < 10 ? Math.round(km * 10) / 10 : Math.round(km))) + "\u00a0km";
 
 // --- La fausse réponse ---
+/** Auteurs des trois fausses réponses écrites par le maître du jeu : elles ne rapportent de points à personne. */
+export const MAITRE = ["maitre1", "maitre2", "maitre3"];
 /** Les propositions dans un ordre mélangé stable. `cle` vaut « vrai » ou l'identifiant de l'auteur. */
 export function propositions(item, s = {}) {
   const liste = [{ cle: "vrai", t: item.reponse }, ...Object.entries(s.faux ?? {}).filter(([, t]) => t.trim()).map(([cle, t]) => ({ cle, t: t.trim() }))];
@@ -181,7 +183,8 @@ export function pointsItem(jeu, item, saisies = {}) {
   }
   if (jeu.type === "quiz" || jeu.type === "pub") for (const [id, v] of Object.entries(saisies)) if (v === true) pts[id] = pointsJeu;
   if (jeu.type === "ordre") for (const [id, v] of Object.entries(saisies)) if (typeof v === "number" && v > 0) pts[id] = v * pointsJeu + (v === item.elements.length ? bonus : 0);
-  if (jeu.type === "famille") for (const id of saisies.gagnants ?? []) pts[id] = jeu.bareme === "panel" ? Number(saisies.total) || 0 : pointsJeu;
+  // `bareme` et `total` ne viennent que des parties jouées avant le cumul par équipe : leurs scores ne doivent pas bouger.
+  if (jeu.type === "famille") for (const id of saisies.gagnants ?? []) pts[id] = jeu.bareme === "panel" && saisies.total != null ? Number(saisies.total) || 0 : pointsJeu;
   if (jeu.type === "carte" && item.lieu.lat != null) {
     const kms = Object.entries(saisies).filter(([, p]) => p?.lat != null).map(([id, p]) => [id, distance(p, item.lieu)]);
     const mini = Math.min(...kms.map(([, k]) => k));
@@ -190,7 +193,7 @@ export function pointsItem(jeu, item, saisies = {}) {
   if (jeu.type === "fausse") {
     const props = propositions(item, saisies).map((p) => p.cle);
     for (const [id, cle] of Object.entries(saisies.votes ?? {})) {
-      if (!props.includes(cle) || cle === id) continue;
+      if (!props.includes(cle) || cle === id || MAITRE.includes(cle)) continue;
       const qui = cle === "vrai" ? id : cle;
       pts[qui] = (pts[qui] ?? 0) + (cle === "vrai" ? pointsJeu : bonus);
     }
@@ -275,10 +278,8 @@ function vueBase(soiree, partie, e, commun) {
   if (jeu.type === "famille") {
     const ouvertes = saisies.ouvertes ?? [];
     vue.panneau = item.reponses.map((r, i) => reponse || ouvertes.includes(i) ? { t: r.t, p: r.p, tard: reponse && !ouvertes.includes(i) } : null);
-    vue.erreurs = saisies.erreurs ?? 0; vue.vol = !reponse && !!saisies.vol;
-    vue.total = item.reponses.reduce((n, r, i) => n + (ouvertes.includes(i) ? r.p || 0 : 0), 0);
-    vue.enjeu = jeu.bareme === "panel" ? "" : pluriel(jeu.points, "point") + " en jeu";
-    vue.main = saisies.main ? campDe(soiree, partie, jeu, saisies.main).map((j) => j.nom).join(", ") : "";
+    const m = manche(item, saisies);
+    vue.equipes = CAMPS.map((k) => ({ nom: nomCamp(soiree, partie, jeu, k), ...m[k], main: !reponse && !m.finie && m.main === k }));
     if (reponse) vue.gagnants = gagnants;
   }
   if (jeu.type === "carte") {
@@ -318,6 +319,39 @@ export function camps(soiree, partie, jeu) {
   return Object.fromEntries(soiree.joueurs.map((j, i) => [j.id, c[j.id] ?? (i % 2 ? "b" : "a")]));
 }
 export const campDe = (soiree, partie, jeu, camp) => { const c = camps(soiree, partie, jeu); return soiree.joueurs.filter((j) => c[j.id] === camp); };
+export const nomCamp = (soiree, partie, jeu, camp) => campDe(soiree, partie, jeu, camp).map((j) => j.nom).join(", ") || (camp === "a" ? "Camp 1" : "Camp 2");
+
+// --- Une famille en or ---
+export const CAMPS = ["a", "b"], ERREURS_MAX = 3;
+/** Où en est la manche : points du panel et erreurs de chaque camp, camp qui a la main, manche finie ou non. */
+export function manche(item, d = {}) {
+  const ouvertes = d.ouvertes ?? [], fautes = d.fautes ?? [];
+  const camp = (k) => ({ total: item.reponses.reduce((n, r, i) => n + (ouvertes.includes(i) && d.trouvees?.[i] === k ? r.p || 0 : 0), 0), erreurs: fautes.filter((x) => x === k).length });
+  const a = camp("a"), b = camp("b"), elimines = a.erreurs >= ERREURS_MAX && b.erreurs >= ERREURS_MAX;
+  return { a, b, main: elimines ? "" : d.main ?? "", elimines, finie: elimines || item.reponses.every((_, i) => ouvertes.includes(i)) };
+}
+/** Joue un coup et renvoie la nouvelle saisie : { main }, { reponse } (ouvre ou referme), { erreur } ou { annuler }. */
+export function jouerManche(item, d = {}, coup) {
+  const n = { ...d, ouvertes: [...(d.ouvertes ?? [])], trouvees: { ...d.trouvees }, fautes: [...(d.fautes ?? [])] }, m = manche(item, d);
+  if (coup.main && m[coup.main].erreurs < ERREURS_MAX) n.main = coup.main;
+  if (coup.reponse != null) {
+    const i = coup.reponse;
+    if (n.ouvertes.includes(i)) { n.ouvertes = n.ouvertes.filter((x) => x !== i); delete n.trouvees[i]; }
+    else { n.ouvertes.push(i); if (m.main) n.trouvees[i] = m.main; } // les deux camps éliminés : la réponse ne rapporte à personne
+  }
+  if (coup.erreur && m.main && !m.finie) {
+    const autre = m.main === "a" ? "b" : "a";
+    n.fautes.push(m.main);
+    if (m[autre].erreurs < ERREURS_MAX) n.main = autre;
+  }
+  if (coup.annuler && n.fautes.length) n.main = n.fautes.pop();
+  return n;
+}
+/** Les joueurs du camp qui a cumulé le plus de points du panel. À égalité, les deux camps gagnent. */
+export function gagnantsManche(soiree, partie, jeu, item) {
+  const m = manche(item, partie.saisies[item.id]), max = Math.max(m.a.total, m.b.total);
+  return max ? CAMPS.filter((k) => m[k].total === max).flatMap((k) => campDe(soiree, partie, jeu, k)).map((j) => j.id) : [];
+}
 
 // --- Génération ---
 const FORMATS = {

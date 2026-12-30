@@ -99,10 +99,10 @@ small{font-size:15px;color:var(--gris)}
 
 /* Télécommande : la fiche du présentateur */
 body[data-page=telecommande]{color-scheme:dark;background:#0a0c20;color:#f2f4ff}
-#telecommande{--gris:#aab1da;max-width:540px;margin:0 auto;padding:0 18px 130px}
+#telecommande{--gris:#aab1da;max-width:540px;margin:0 auto;padding:0 18px calc(100px + env(safe-area-inset-bottom))}
 #telecommande header{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 -18px;padding:14px 18px;background:#0a0c20}header strong{font-size:21px;font-weight:600;line-height:1.2}
 .lien{flex:none;font-weight:500}.lien::before{content:"";display:inline-block;width:11px;height:11px;margin-inline-end:8px;border-radius:50%;background:#ff4438}.lien.ok::before{background:#37d67a}
-#telecommande section{display:grid;gap:12px;padding:8px 0 28px}
+#telecommande section{display:grid;gap:12px;padding:8px 0 28px}#telecommande section:last-of-type{padding-bottom:8px}
 #telecommande button:not(.danger,.primaire,[aria-pressed=true]),#telecommande .bouton{background:#20264f;color:#f2f4ff}#telecommande button:hover:not(:disabled,.danger,.primaire,[aria-pressed=true]){background:#2c3468}
 #telecommande :is(.primaire,[aria-pressed=true]),#telecommande :is(.primaire,[aria-pressed=true]):hover:not(:disabled){background:#fff;color:#0a0c20}
 #telecommande .barre .primaire,#telecommande .barre .primaire:hover:not(:disabled){background:var(--c);color:#0a0b1a}
@@ -110,7 +110,7 @@ body[data-page=telecommande]{color-scheme:dark;background:#0a0c20;color:#f2f4ff}
 #telecommande .carte{display:grid;gap:8px;padding:18px;border-radius:14px;background:#141938}.carte strong{font-size:22px;font-weight:600}
 .fil{color:#aab1da}.q{font-size:22px;font-weight:500;line-height:1.3}
 .secret{padding:14px 18px;border-radius:12px;border-left:8px solid var(--c);background:#141938;color:#aab1da}.secret b{display:block;color:#fff;font-size:29px;font-weight:600;line-height:1.2}
-.erreur{color:#ffb0a8}.touches{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.touches button{min-height:56px}
+.erreur{color:#ffb0a8}.touches{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.touches button{min-height:56px}.campsbtn{grid-template-columns:1fr 1fr}.campsbtn button{flex-direction:column;gap:2px}.campsbtn b{font-size:1.7rem;line-height:1.1}.campsbtn small,.cachees small{display:block;color:inherit;font-weight:400;opacity:.75}#telecommande .fautes .danger{flex:1;min-height:56px;font-size:1.15rem}
 #telecommande .joueurbtn{flex-wrap:wrap;gap:0 8px}.joueurbtn small{color:inherit}.joueurbtn::before,.saisie span::before,.score span::before,.vote>span::before{content:"";display:inline-block;flex:none;width:14px;height:14px;margin-inline-end:9px;border-radius:50%;background:var(--j);box-shadow:0 0 0 2px #fff}
 .saisie{display:grid;grid-template-columns:1fr 130px;gap:12px;align-items:center;font-weight:500}.saisie.haute{grid-template-columns:1fr;gap:5px}.saisie input,.saisie select{font-size:20px}
 .vote{display:grid;grid-template-columns:minmax(90px,1fr) auto;gap:10px;align-items:center;font-weight:500}.lettres{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}.lettres button{min-width:46px;padding-inline:12px}
@@ -124,7 +124,7 @@ summary{min-height:46px;padding:10px 0;font-weight:500;cursor:pointer}details[op
 /* ===== Le plateau. Tout est proportionnel à la hauteur de l'écran (cqh). ===== */
 body[data-page=tv]{overflow:hidden;background:#000}
 #tv{position:relative;display:grid;place-items:center;height:100vh}#ecran{width:min(100vw,177.78vh)}
-#activer{position:absolute;bottom:2.5vh;right:2.5vh;background:#fff}
+#activer,#recommencer{position:absolute;bottom:2.5vh;right:2.5vh;background:#fff}#recommencer{inset:2.5vh auto auto 2.5vh}#recommencer.danger{background:#c4161c;color:#fff}
 .tv{--nuit:#070814;position:relative;container-type:size;width:100%;aspect-ratio:16/9;overflow:hidden;background:var(--nuit);color:#fff}
 .plateautv{position:absolute;inset:0;width:100%;height:100%}.tv[data-type=noir]>*{display:none}.tv[data-type=noir]{background:#000}
 .scene{position:absolute;inset:12% 6% 5%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3cqh;text-align:center}
@@ -159,8 +159,10 @@ h1.titre.g2{font-size:15cqh}h1.titre:is(.g3,.g4){font-size:10cqh}
 .panneau .fermee{justify-content:center}.panneau .fermee :is(span,b){display:none}.panneau .fermee i{font-size:6.4cqh}
 .panneau .bonne{background:linear-gradient(#fff,#ffc93c 40%,#a86f00);animation:retourne .5s ease-out}.panneau .bonne::before{background:linear-gradient(#fff1c4,#ffc93c)}.panneau .bonne i{color:inherit}
 @keyframes retourne{from{transform:rotateX(90deg)}}
-.manche{display:grid;grid-template-columns:1fr auto 1fr;gap:3cqh;align-items:center;width:100%;font-size:4.2cqh;font-weight:600}.manche>span{text-align:start;text-shadow:0 0 2cqh #000}.manche>b{justify-self:end;min-width:19cqh;padding:.4cqh 3cqh;border-radius:1.4cqh;background:#05060f;box-shadow:inset 0 0 0 .4cqh #ffc93c;color:#ffc93c;font-size:7.4cqh;font-weight:800;line-height:1.2;text-align:center}
-.croix{display:flex;gap:1.6cqh}.croix i{display:grid;place-items:center;width:9.6cqh;height:9.6cqh;border-radius:1.4cqh;background:rgba(5,6,15,.8);color:#33365a;font-style:normal;font-size:6.6cqh;font-weight:800;line-height:1}.croix .oui{background:#e0141a;color:#fff;box-shadow:0 0 3.4cqh #ff2020}
+.manche{display:grid;grid-template-columns:1fr 1fr;gap:3cqh;width:100%;font-size:3.8cqh;font-weight:600}
+.camp{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:2cqh;align-items:center;padding:1cqh 1.6cqh;border-radius:2cqh;background:rgba(5,6,15,.72);line-height:1.1}.camp>span{text-align:start;overflow-wrap:anywhere}.camp.main{background:#ffc93c;color:#0a0b1a}.camp.out>span{opacity:.55;text-decoration:line-through}
+.camp>b{min-width:15cqh;padding:.4cqh 2cqh;border-radius:1.4cqh;background:#05060f;box-shadow:inset 0 0 0 .4cqh #ffc93c;color:#ffc93c;font-size:6.6cqh;font-weight:800;line-height:1.2;text-align:center}
+.croix{display:flex;gap:.9cqh}.croix i{display:grid;place-items:center;width:6.2cqh;height:6.2cqh;border-radius:1cqh;background:rgba(5,6,15,.8);color:#4a4e7a;font-style:normal;font-size:4.4cqh;font-weight:800;line-height:1}.croix .oui{background:#e0141a;color:#fff;box-shadow:0 0 3.4cqh #ff2020}
 .faute{position:absolute;inset:0;display:grid;place-items:center;color:#ff2626;font-size:52cqh;font-weight:800;line-height:1;text-shadow:0 0 6cqh #ff0000,0 1.4cqh 0 #7a0004;animation:faute 1.3s ease-out both;pointer-events:none}@keyframes faute{0%{transform:scale(2);opacity:0}12%,76%{transform:none;opacity:1}to{opacity:0}}
 /* Points gagnés, annoncés deux secondes au milieu de l'écran */
 .gains{position:absolute;inset:0;z-index:5;display:grid;place-items:center;padding:4cqh 8cqh;background:rgba(5,6,15,.6);pointer-events:none}
@@ -204,6 +206,7 @@ h1.titre.g2{font-size:15cqh}h1.titre:is(.g3,.g4){font-size:10cqh}
 .duo .question{padding-inline:6cqh}.duo .question,.duo .question:is(.g1,.g2,.g3,.g4){font-size:3.9cqh}.duo .reponse{padding-inline:4cqh;font-size:10cqh}.duo .reponse:is(.g2,.g3,.g4){font-size:5.4cqh}.duo .choix{grid-template-columns:1fr;gap:1.2cqh}.duo .choix .lame{min-height:7.6cqh;font-size:4cqh}
 .duo .resultats li{grid-template-columns:1fr auto 7cqh;gap:2cqh;padding-inline:2.4cqh;font-size:3.7cqh}.duo .resultats em{display:none}.duo .resultats:has(li:nth-child(6)) li{font-size:3.1cqh;padding-block:.3cqh}.duo .note{padding-inline:3cqh;font-size:3.3cqh}
 .duo .choix.props .lame{min-height:6.4cqh;padding-block:.3cqh;font-size:3.3cqh}.duo .choix.props[data-n]{grid-template-columns:1fr;gap:.8cqh}.duo .choix.props[data-n] .lame{min-height:5.6cqh;font-size:2.7cqh}.duo:has(.props[data-n]) .joueur{font-size:2.8cqh}.duo:has(.props[data-n]) .cote{gap:1.2cqh}.duo .verdict[data-n] em{font-size:2.3cqh}.duo .verdict[data-n] small{font-size:2cqh}.duo:has(.props)>.media{max-width:34%}
+.duo:has(.panneau)>.media{max-width:32%}.duo .panneau{gap:.9cqh;padding:1.2cqh}.duo .panneau .lame{min-height:7.6cqh;padding-block:.3cqh;font-size:3.1cqh}.duo .panneau b{font-size:4cqh}.duo .croix{display:none}.duo .camp{grid-template-columns:minmax(0,1fr) auto}.duo .manche{font-size:3cqh}.duo .camp>b{min-width:11cqh;font-size:5cqh}.duo:has(.panneau) .joueur{font-size:3.2cqh}.duo:has(.panneau) .cote{gap:1.8cqh}
 .scene:not(.duo)>.cote{flex:none;width:100%}
 .tv[data-genre=carte][data-type=question] .media img{max-height:64cqh}
 .cadre>small{position:absolute;right:0;bottom:0;max-width:100%;padding:.2cqh 1cqh;background:rgba(5,6,15,.6);color:#fff;font-size:1.7cqh;line-height:1.35}

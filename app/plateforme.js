@@ -1,5 +1,5 @@
 // Tout ce qui dépend de l'hébergement passe par ici. Pour changer de serveur, seul ce fichier change.
-import { uid } from "./jeux.js";
+import { uid, nouvellePartie } from "./jeux.js";
 // Sans serveur : `?simulation` garde tout dans ce navigateur (développement et tests).
 const simule = !window.claude && new URLSearchParams(location.search).has("simulation");
 const abonnes = { soirees: [], live: [], tv: [], cmd: [], etat: [], pret: [] };
@@ -46,6 +46,8 @@ export async function supprimerSoiree(id) {
 export const ecouterPartie = (id, f) => services.db ? services.db.doc("parties/" + id).onSnapshot((s) => { if (!occupe("parties/" + id)) f(s.exists ? s.data() : null); }, () => dire("etat", "coupe")) : () => {};
 export const sauverPartie = (id, p) => ecrireDoc("parties/" + id, p);
 export const lancer = (soireeId) => ecrireDoc("live/etat", { soireeId });
+/** Fin de soirée : scores effacés, la TV et le téléphone reviennent au choix de la soirée. */
+export function terminer(id) { lancer(null); sauverPartie(id, nouvellePartie()); }
 
 // --- Liaison directe ---
 export const commander = (c) => services.room ? services.room.emit("cmd", c) : Promise.reject(new Error("pas de liaison"));

@@ -42,7 +42,7 @@ const suivant = () => tel.click(".barre .primaire");
 await suivant(); await texte(tv, "#ecran", "Culture générale"); await suivant(); await texte(tv, "#ecran", "Canberra");
 await tv.waitForTimeout(500); await photo(tv, "tv-question");
 assert.equal(await tv.locator(".bonne").count(), 0); await texte(tel, ".secret", "B. Canberra");
-await tel.click(".joueurbtn:has-text('bleue')"); await photo(tel, "tel-question", { fullPage: true }); await debord(tel, "télécommande");
+await tel.click(".joueurbtn:has-text('bleue')"); assert.equal(await tel.locator("#telecommande form, .q, [aria-label='Aller à une étape']").count(), 0); await photo(tel, "tel-question", { fullPage: true }); await debord(tel, "télécommande");
 await tel.click("text=/^Chrono/"); await tv.waitForSelector(".chrono:not([hidden])");
 await suivant(); await texte(tv, ".bonne", "Canberra"); await texte(tv, ".joueur", "+1");
 await texte(tv, ".gains", "Équipe bleue gagne 1 point"); await tv.waitForTimeout(1500); assert.equal(await tv.locator(".gains").count(), 1); await photo(tv, "tv-gains"); await tv.waitForSelector(".gains", { state: "detached", timeout: 2000 });
@@ -58,12 +58,19 @@ for (let i = 0; i < 2; i++) await tel.click("[aria-label='Ajouter un point à É
 await texte(tv, ".gains", "Équipe rouge gagne 2 points"); await tel.click("[aria-label='Retirer un point à Équipe rouge']"); await tv.waitForTimeout(2800); assert.equal(await tv.locator(".gains").count(), 0);
 await tel.click("text=Scores à l'écran"); await texte(tv, "#ecran", "Les scores"); await tv.waitForTimeout(2200); await photo(tv, "tv-scores"); await tel.click("text=Reprendre");
 const plan = tel.locator("[aria-label='Aller à une étape']");
-const vers = async (t) => plan.selectOption(await plan.locator("option", { hasText: t }).first().getAttribute("value"));
+// « Aller à » n'existe que sur l'accueil.
+const vers = async (t) => { while (!(await plan.count())) await tel.click(".barre >> text=Retour"); await plan.selectOption(await plan.locator("option", { hasText: t }).first().getAttribute("value")); };
 await vers("qui pèse");
 await texte(tv, "#ecran", "2,3 kg").catch(async (e) => { console.log(await tv.textContent("#ecran"), "|", await tel.textContent("#telecommande section")); throw e; });
 await vers("plus ancien"); await texte(tv, "#ecran", "tour Eiffel");
 await tel.locator(".saisie select").first().selectOption("4"); await suivant(); await texte(tv, ".suite", "1889"); await tv.waitForTimeout(2200); await photo(tv, "tv-ordre");
 await vers("Classement final"); await texte(tv, "#ecran", "Classement final"); await tv.waitForTimeout(2200); await photo(tv, "tv-fin"); await texte(tv, ".pupitres li >> nth=0", "Équipe rouge");
+// Fin de partie : retour à l'écran de départ, scores effacés, depuis le téléphone puis depuis la TV
+const ouvrir = () => tel.click(".carte:has-text('exemple') >> text=Ouvrir");
+const auDepart = async () => { await texte(tv, "#ecran", "choisis ta soirée"); await texte(tel, "#telecommande h2", "Choisis ta soirée"); assert(!(await tv.isVisible("#recommencer"))); await ouvrir(); await texte(tv, "#ecran", "Équipe rouge"); assert.deepEqual(await tel.locator(".score b").allTextContents(), ["0", "0", "0"]); };
+await suivant(); await photo(tel, "tel-fin"); await tel.click(".barre >> text=Annuler"); await texte(tel, ".barre", "Revenir au début"); await texte(tv, "#ecran", "Classement final");
+await suivant(); await suivant(); await auDepart();
+await tel.click("[aria-label='Ajouter un point à Équipe rouge']"); await vers("Classement final"); await tv.click("#recommencer"); await texte(tv, "#recommencer", "Effacer les scores"); await photo(tv, "tv-fin-confirmer"); await texte(tv, "#ecran", "Classement final"); await tv.click("#recommencer"); await auDepart();
 // Mobile
 const mob = await page("", 390, 844); await mob.waitForTimeout(400); await debord(mob, "liste mobile"); await photo(mob, "mobile-liste"); await mob.click("[aria-label='Modifier Anniversaire de Léa']"); await mob.waitForSelector(".ajout"); await mob.waitForTimeout(500); await debord(mob, "éditeur mobile"); await photo(mob, "mobile", { fullPage: true });
 await pc.bringToFront(); await pc.click("[aria-label^='Actions pour Anniversaire']"); await pc.click(".menu >> text=Supprimer"); await pc.click("text=Supprimer définitivement"); await pc.waitForFunction(() => !document.querySelector(".soirees").textContent.includes("Léa"));
